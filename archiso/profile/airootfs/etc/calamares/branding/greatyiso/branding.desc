@@ -1,7 +1,7 @@
 # GreatyISO Calamares Branding
 # Configuration for the GreatyISO installer branding
 
-componentName: "GreatyISO Installer"
+componentName: greatyiso
 version: "2026.12"
 shortVersion: "2026.12"
 windowIcon: "greatyiso-icon.png"

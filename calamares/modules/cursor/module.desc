@@ -3,6 +3,7 @@
 name: "cursor"
 version: 1
 description: "Select and configure Bibata cursor theme"
+type: "viewmodule"
 dependencies:
     - "terminal"
 priority: 80

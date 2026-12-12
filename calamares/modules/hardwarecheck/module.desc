@@ -3,6 +3,7 @@
 name: "hardwarecheck"
 version: 1
 description: "Analyzes system hardware and provides recommendations for desktop environment selection"
+type: "viewmodule"
 dependencies:
     - "welcome"
     - "locale"

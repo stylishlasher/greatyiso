@@ -3,6 +3,7 @@
 name: "kernel"
 version: 1
 description: "Select Linux kernels to install and configure GRUB boot order"
+type: "viewmodule"
 dependencies:
     - "bootloader"
 priority: 40

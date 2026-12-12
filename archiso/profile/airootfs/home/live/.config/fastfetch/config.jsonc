@@ -1,0 +1,56 @@
+// GreatyISO Fastfetch Configuration
+// Minimal Arch-themed configuration
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "source": "arch",
+        "type": "builtin",
+        "width": 30,
+        "height": 15,
+        "padding": {
+            "top": 0,
+            "left": 0,
+            "right": 2,
+            "bottom": 0
+        }
+    },
+    "separator": "user@host",
+    "structure": [
+        "os",
+        "ker",
+        "up",
+        "pkg",
+        "sh",
+        "wm",
+        "term",
+        "mem"
+    ],
+    "display": {
+        "separator": "  ",
+        "color": {
+            "keys": "blue",
+            "output": "white"
+        }
+    },
+    "colors": {
+        "title": "blue",
+        "separator": "blue",
+        "keys": "blue",
+        "values": "white"
+    },
+    "modules": [
+        { "type": "title", "format": "{user-name}@{host-name}" },
+        { "type": "separator", "string": "─" },
+        { "type": "os", "key": "os  ", "keyColor": "blue", "format": "{pretty-name} {arch}" },
+        { "type": "kernel", "key": "ker ", "keyColor": "blue", "format": "Linux {release}" },
+        { "type": "uptime", "key": "up  ", "keyColor": "blue" },
+        { "type": "packages", "key": "pkg ", "keyColor": "blue" },
+        { "type": "shell", "key": "sh  ", "keyColor": "blue", "format": "{pretty-name} {version}" },
+        { "type": "wm", "key": "wm  ", "keyColor": "blue", "format": "{pretty-name} {version} ({protocol-name})" },
+        { "type": "terminal", "key": "term", "keyColor": "blue", "format": "{pretty-name} {version}" },
+        { "type": "memory", "key": "mem ", "keyColor": "blue", "format": "{used} / {total} ({percentage}%)" },
+        "break",
+        { "type": "colors", "symbol": "circle" }
+    ],
+    "palette": "dots"
+}

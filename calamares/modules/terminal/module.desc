@@ -3,6 +3,7 @@
 name: "terminal"
 version: 1
 description: "Select default terminal emulator"
+type: "viewmodule"
 dependencies:
     - "desktop"
 priority: 70

@@ -3,6 +3,7 @@
 name: "nvidia"
 version: 1
 description: "NVIDIA GPU detection and driver installation"
+type: "viewmodule"
 dependencies:
     - "kernel"
 priority: 50

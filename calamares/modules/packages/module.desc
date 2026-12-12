@@ -3,6 +3,7 @@
 name: "packages"
 version: 1
 description: "Select additional software to install"
+type: "viewmodule"
 dependencies:
     - "firewall"
 priority: 120

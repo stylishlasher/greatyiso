@@ -4,6 +4,7 @@
 name: "users"
 version: 1
 description: "Create user account and configure sudo"
+type: "viewmodule"
 dependencies:
     - "packages"
 priority: 130
