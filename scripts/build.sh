@@ -350,6 +350,12 @@ build_iso() {
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.db.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.files.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
 
+    # Copy our mkinitcpio.conf to bootstrap's /etc/mkinitcpio.conf so mkarchiso uses our hooks
+    run_in_chroot "cp /greatyiso/archiso/profile/airootfs/etc/mkinitcpio.conf /etc/mkinitcpio.conf"
+
+    # Remove extra kernel preset files that would override our clean presets
+    run_in_chroot "rm -f /etc/mkinitcpio.d/linux-cachyos.preset /etc/mkinitcpio.d/linux-lts.preset /etc/mkinitcpio.d/linux-zen.preset"
+
     # NoExtract in pacman.conf prevents kernel packages from installing their preset files
     # Our clean preset files in airootfs/etc/mkinitcpio.d/ will be used instead
 
