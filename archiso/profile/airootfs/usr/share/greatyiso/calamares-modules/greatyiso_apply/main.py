@@ -580,8 +580,64 @@ def cleanup_live_configs():
         libcalamares.utils.warning("Failed to ensure wheel sudoers: {}".format(e))
 
 
+def _write_target_mkinitcpio_conf():
+    """Write a normal installed-system mkinitcpio.conf (not archiso live hooks)."""
+    root = _target_root()
+    if not root:
+        return
+    conf_path = os.path.join(root, "etc/mkinitcpio.conf")
+    modules = ["btrfs"]
+
+    # Preserve NVIDIA modules if they were previously configured or driver is present
+    existing = ""
+    if os.path.exists(conf_path):
+        try:
+            with open(conf_path, "r", errors="ignore") as f:
+                existing = f.read()
+        except Exception:
+            existing = ""
+    lower = existing.lower()
+    nvidia_mods = []
+    for m in ("nvidia", "nvidia_modeset", "nvidia_uvm", "nvidia_drm"):
+        if m in lower:
+            nvidia_mods.append(m)
+    # also detect by target files
+    if not nvidia_mods:
+        for modpath in ("usr/lib/modules", "lib/modules"):
+            # cheap heuristic: presence of nvidia driver packages via pacman db
+            pass
+    if not nvidia_mods:
+        # check common nvidia package markers
+        if os.path.exists(os.path.join(root, "usr/bin/nvidia-smi")) or os.path.exists(os.path.join(root, "usr/lib/modprobe.d/nvidia-utils.conf")):
+            nvidia_mods = ["nvidia", "nvidia_modeset", "nvidia_uvm", "nvidia_drm"]
+    for m in nvidia_mods:
+        if m not in modules:
+            modules.append(m)
+
+    modules_str = "(" + " ".join(modules) + ")"
+    hooks_str = "(base udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt btrfs filesystems resume fsck)"
+    content = """# mkinitcpio.conf - generated for installed GreatyISO system
+MODULES={modules}
+BINARIES=()
+FILES=()
+HOOKS={hooks}
+""".format(modules=modules_str, hooks=hooks_str)
+
+    try:
+        os.makedirs(os.path.dirname(conf_path), exist_ok=True)
+        with open(conf_path, "w") as f:
+            f.write(content)
+        libcalamares.utils.debug("Wrote target mkinitcpio.conf (removed archiso hooks)")
+    except Exception as e:
+        libcalamares.utils.warning("Failed to write {}: {}".format(conf_path, e))
+
+
 def regenerate_initramfs():
     """Regenerate initramfs for installed kernels."""
+    try:
+        _write_target_mkinitcpio_conf()
+    except Exception as e:
+        libcalamares.utils.warning("Failed to prepare mkinitcpio.conf: {}".format(e))
     try:
         check_target_env_call(["mkinitcpio", "-P"])
     except Exception as e:
@@ -607,8 +663,15 @@ def _set_or_append_kv(lines, key, value, quote=True):
     lines.append(rendered)
 
 
+def _findmnt_target(option, mountpoint="/"):
+    rc, out, err = _run_target(["findmnt", "-n", "-o", option, mountpoint])
+    if rc == 0 and out:
+        return out.strip().splitlines()[0].strip()
+    return ""
+
+
 def configure_grub_defaults(root):
-    """Configure graphical GRUB defaults in target /etc/default/grub."""
+    """Configure graphical GRUB defaults and correct boot cmdline in target."""
     grub_default = os.path.join(root, "etc/default/grub")
     if not os.path.exists(grub_default):
         libcalamares.utils.warning("Cannot configure GRUB defaults, missing: {}".format(grub_default))
@@ -631,6 +694,61 @@ def configure_grub_defaults(root):
     _set_or_append_kv(lines, "GRUB_GFXMODE", "1920x1080x32,1280x720x32,auto")
     _set_or_append_kv(lines, "GRUB_GFXPAYLOAD_LINUX", "keep")
 
+    # Fix Btrfs save-default issue causing grub_strtoull errors
+    _set_or_append_kv(lines, "GRUB_DEFAULT", "0")
+    # comment/remove save default if present
+    new_lines = []
+    for line in lines:
+        s = line.strip()
+        if s.startswith("GRUB_SAVEDEFAULT=") or s.startswith("#GRUB_SAVEDEFAULT="):
+            new_lines.append("#GRUB_SAVEDEFAULT=false")
+        else:
+            new_lines.append(line)
+    lines = new_lines
+
+    # Determine root UUID / filesystem and swap UUID in target
+    root_uuid = _findmnt_target("UUID", "/")
+    root_fstype = _findmnt_target("FSTYPE", "/")
+    swap_uuid = ""
+    # Try to find swap from fstab in target
+    fstab_path = os.path.join(root, "etc/fstab")
+    if os.path.exists(fstab_path):
+        try:
+            with open(fstab_path, "r", errors="ignore") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split()
+                    if len(parts) >= 3 and parts[2] == "swap":
+                        src = parts[0]
+                        if src.startswith("UUID="):
+                            swap_uuid = src.split("=", 1)[1]
+                        elif src.startswith("/dev/"):
+                            # resolve blkid UUID
+                            rc, out, err = _run_target(["blkid", "-s", "UUID", "-o", "value", src])
+                            if rc == 0 and out:
+                                swap_uuid = out.strip().splitlines()[0].strip()
+                        break
+        except Exception as e:
+            libcalamares.utils.warning("Failed to parse fstab for swap UUID: {}".format(e))
+
+    # Build GRUB_CMDLINE_LINUX / DEFAULT
+    cmdline_default = "quiet loglevel=3"
+    _set_or_append_kv(lines, "GRUB_CMDLINE_LINUX_DEFAULT", cmdline_default)
+
+    linux_cmd = []
+    if root_uuid:
+        linux_cmd.append("root=UUID={}".format(root_uuid))
+    if root_fstype == "btrfs":
+        linux_cmd.append("rootflags=subvol=@")
+    if swap_uuid:
+        linux_cmd.append("resume=UUID={}".format(swap_uuid))
+    if linux_cmd:
+        _set_or_append_kv(lines, "GRUB_CMDLINE_LINUX", " ".join(linux_cmd))
+    else:
+        libcalamares.utils.warning("Could not determine root UUID for GRUB_CMDLINE_LINUX; leaving existing value")
+
     theme_path = "/boot/grub/themes/greatyiso/theme.txt"
     if os.path.exists(os.path.join(root, "boot/grub/themes/greatyiso/theme.txt")):
         _set_or_append_kv(lines, "GRUB_THEME", theme_path)
@@ -640,7 +758,7 @@ def configure_grub_defaults(root):
     try:
         with open(grub_default, "w") as f:
             f.write("\n".join(lines).rstrip() + "\n")
-        libcalamares.utils.debug("Configured graphical GRUB defaults in {}".format(grub_default))
+        libcalamares.utils.debug("Configured GRUB defaults in {} (root_uuid={}, fstype={}, swap_uuid={})".format(grub_default, root_uuid, root_fstype, swap_uuid))
     except Exception as e:
         libcalamares.utils.warning("Failed to write {}: {}".format(grub_default, e))
 
