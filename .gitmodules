@@ -1,0 +1,9 @@
+[submodule "upstream/serpantinum"]
+	path = upstream/serpantinum
+	url = https://github.com/ilyamiro/serpantinum
+[submodule "upstream/serpantinum-gamma"]
+	path = upstream/serpantinum-gamma
+	url = https://github.com/ilyamiro/serpantinum-gamma
+[submodule "upstream/serpantinum-audio"]
+	path = upstream/serpantinum-audio
+	url = https://github.com/ilyamiro/serpantinum-audio
