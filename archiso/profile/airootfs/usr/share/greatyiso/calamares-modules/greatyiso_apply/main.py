@@ -31,6 +31,17 @@ def pretty_status_message():
     return _("Applying kernel selection, drivers, DE/WM, and packages...")
 
 
+def _target_root():
+    try:
+        return libcalamares.globalstorage.value("rootMountPoint") or ""
+    except Exception:
+        return ""
+
+
+def _tp(*parts):
+    return os.path.join(_target_root(), *parts)
+
+
 def run():
     """Main entry point for the job module"""
     config_path = "/tmp/greatyiso-config.json"
@@ -55,6 +66,8 @@ def run():
     apply_fastfetch(config)
     apply_firewall(config)
     apply_packages(config)
+    cleanup_live_configs()
+    regenerate_initramfs()
 
     return None
 
@@ -70,7 +83,7 @@ def apply_kernels(config):
         check_target_env_call(["pacman", "-S", "--noconfirm", kernel])
 
     # Set default kernel in GRUB
-    grub_default = "/etc/default/grub"
+    grub_default = _tp("etc/default/grub")
     if os.path.exists(grub_default):
         with open(grub_default, "r") as f:
             content = f.read()
@@ -106,7 +119,7 @@ def apply_nvidia(config):
     check_target_env_call(["pacman", "-S", "--noconfirm"] + packages)
 
     # Add kernel parameters
-    grub_file = "/etc/default/grub"
+    grub_file = _tp("etc/default/grub")
     if os.path.exists(grub_file):
         with open(grub_file, "r") as f:
             content = f.read()
@@ -123,7 +136,7 @@ def apply_nvidia(config):
             f.write(content)
 
     # Add nvidia modules to mkinitcpio
-    mkinitcpio_file = "/etc/mkinitcpio.conf"
+    mkinitcpio_file = _tp("etc/mkinitcpio.conf")
     if os.path.exists(mkinitcpio_file):
         with open(mkinitcpio_file, "r") as f:
             content = f.read()
@@ -177,8 +190,12 @@ def apply_desktop(config):
         ])
 
     if packages:
+        packages = list(dict.fromkeys(packages))
         libcalamares.utils.debug("Installing DE/WM packages: {}".format(packages))
-        check_target_env_call(["pacman", "-S", "--noconfirm"] + packages)
+        try:
+            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
+        except Exception as e:
+            libcalamares.utils.warning("DE/WM package install had errors: {}".format(e))
 
     # Enable display manager
     if desktop == "kde-plasma":
@@ -332,8 +349,64 @@ def apply_firewall(config):
 def apply_packages(config):
     """Install additional packages"""
     packages = config.get("packages", [])
-    if packages:
-        # Add AUR helpers
-        packages.extend(["yay", "paru"])
-        libcalamares.utils.debug("Installing additional packages: {}".format(packages))
-        check_target_env_call(["pacman", "-S", "--noconfirm"] + packages)
+    if not packages:
+        return
+    # Ensure AUR helpers included (dedupe)
+    for helper in ("yay", "paru"):
+        if helper not in packages:
+            packages.append(helper)
+    packages = list(dict.fromkeys(packages))
+    libcalamares.utils.debug("Installing additional packages: {}".format(packages))
+    # Don't fail whole install if an optional package is missing
+    try:
+        check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
+    except Exception as e:
+        libcalamares.utils.warning("Some packages failed to install: {}".format(e))
+
+
+def cleanup_live_configs():
+    """Remove live ISO specific configs from target system."""
+    root = ""
+    try:
+        root = libcalamares.globalstorage.value("rootMountPoint") or ""
+    except Exception:
+        root = ""
+
+    def tp(*parts):
+        return os.path.join(root, *parts)
+
+    # Remove SDDM live autologin
+    autologin = tp("etc/sddm.conf.d/autologin.conf")
+    if os.path.exists(autologin):
+        try:
+            os.remove(autologin)
+            libcalamares.utils.debug("Removed live autologin config: {}".format(autologin))
+        except Exception as e:
+            libcalamares.utils.warning("Failed to remove {}: {}".format(autologin, e))
+
+    # Remove live-specific sudoers rule if present (keep wheel group rights configured by users module)
+    live_sudoers = tp("etc/sudoers.d/greatyiso-live")
+    if os.path.exists(live_sudoers):
+        try:
+            os.remove(live_sudoers)
+            libcalamares.utils.debug("Removed live sudoers config: {}".format(live_sudoers))
+        except Exception as e:
+            libcalamares.utils.warning("Failed to remove {}: {}".format(live_sudoers, e))
+
+    # Ensure wheel sudoers file exists (safe default)
+    wheel_sudoers = tp("etc/sudoers.d/wheel")
+    try:
+        os.makedirs(os.path.dirname(wheel_sudoers), exist_ok=True)
+        with open(wheel_sudoers, "w") as f:
+            f.write("%wheel ALL=(ALL:ALL) ALL\n")
+        os.chmod(wheel_sudoers, 0o440)
+    except Exception as e:
+        libcalamares.utils.warning("Failed to ensure wheel sudoers: {}".format(e))
+
+
+def regenerate_initramfs():
+    """Regenerate initramfs for installed kernels."""
+    try:
+        check_target_env_call(["mkinitcpio", "-P"])
+    except Exception as e:
+        libcalamares.utils.warning("mkinitcpio -P failed: {}".format(e))
