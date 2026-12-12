@@ -1,54 +1,47 @@
-# GreatyISO GRUB theme
-title-text: "GreatyISO"
-title-font: "DejaVu Sans Bold 24"
-title-color: "#89b4fa"
-message-font: "DejaVu Sans 14"
-message-color: "#cdd6f4"
-message-bg-color: "#11111b"
-desktop-image: ""
+# GreatyISO GRUB theme (strict/simple)
 desktop-color: "#11111b"
-terminal-font: "Terminus 14"
-terminal-box: "terminal_*.png"
+title-text: "GreatyISO"
+title-font: "DejaVu Sans Mono Regular 16"
+title-color: "#89b4fa"
+message-font: "DejaVu Sans Mono Regular 16"
+message-color: "#cdd6f4"
+terminal-font: "DejaVu Sans Mono Regular 16"
 
 + boot_menu {
   left = 10%
+  top = 22%
   width = 80%
-  top = 20%
-  height = 55%
-  item_font = "DejaVu Sans 16"
+  height = 50%
+  item_font = "DejaVu Sans Mono Regular 16"
   item_color = "#cdd6f4"
-  selected_item_font = "DejaVu Sans Bold 16"
-  selected_item_color = "#11111b"
-  selected_item_pixmap_style = "select_*.png"
-  item_height = 32
-  item_padding = 10
-  item_spacing = 8
-  icon_width = 0
-  icon_height = 0
+  selected_item_font = "DejaVu Sans Mono Regular 16"
+  selected_item_color = "#89b4fa"
+  item_height = 24
+  item_padding = 8
+  item_spacing = 6
   scrollbar = true
-  scrollbar_width = 10
-  scrollbar_thumb = "scrollbar_thumb_*.png"
 }
 
 + progress_bar {
   id = "__timeout__"
   left = 10%
+  top = 80%
   width = 80%
-  top = 82%
-  height = 24
+  height = 20
   text = "Booting in %d seconds"
-  font = "DejaVu Sans 14"
+  font = "DejaVu Sans Mono Regular 16"
   text_color = "#cdd6f4"
-  bar_style = "progress_bar_*.png"
-  highlight_style = "progress_highlight_*.png"
+  fg_color = "#89b4fa"
+  bg_color = "#313244"
+  border_color = "#45475a"
 }
 
 + label {
   left = 10%
-  width = 80%
   top = 88%
+  width = 80%
   align = "center"
-  text = "Use ↑/↓ to select, Enter to boot"
-  font = "DejaVu Sans 12"
+  text = "Use Up/Down to select, Enter to boot"
+  font = "DejaVu Sans Mono Regular 16"
   color = "#7f849c"
 }

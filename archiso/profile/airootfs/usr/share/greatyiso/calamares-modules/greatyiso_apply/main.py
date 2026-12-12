@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 from pathlib import Path
 
 # Calamares module imports
@@ -323,20 +324,25 @@ def apply_desktop(config):
     is_wm = config.get("is_wm", False)
     serpantinum = config.get("serpantinum", False)
 
-    # Package mapping
+    # Package mapping (full sets for offline install from cached pkgs)
     de_packages = {
-        "kde-plasma": ["plasma-meta", "konsole", "dolphin", "kate", "kde-system-meta", "sddm"],
-        "xfce": ["xfce4", "xfce4-goodies", "lightdm", "lightdm-gtk-greeter"],
+        "kde-plasma": ["plasma-meta", "konsole", "dolphin", "kate", "kde-system-meta", "sddm", "xorg-xwayland"],
+        "xfce": ["xfce4", "xfce4-goodies", "lightdm", "lightdm-gtk-greeter", "xorg-server", "xorg-xinit"],
         "hyprland": ["hyprland", "waybar", "rofi-wayland", "hyprpaper", "hyprlock", "hypridle",
-                     "xdg-desktop-portal-hyprland", "qt5-wayland", "qt6-wayland"],
+                     "xdg-desktop-portal-hyprland", "qt5-wayland", "qt6-wayland", "xorg-xwayland",
+                     "foot", "wofi", "grim", "slurp", "wl-clipboard", "mako", "polkit-gnome"],
         "niri": ["niri", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle",
-                 "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"],
-        "sway": ["sway", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle",
-                 "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland", "wl-clipboard", "grim", "slurp"],
+                 "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "qt5-wayland", "qt6-wayland",
+                 "xorg-xwayland", "foot", "wofi", "grim", "slurp", "wl-clipboard", "mako", "polkit-gnome"],
+        "sway": ["sway", "swaybg", "swayidle", "swaylock", "waybar", "foot", "wofi", "fuzzel",
+                 "grim", "slurp", "wl-clipboard", "mako", "polkit-gnome", "xorg-xwayland",
+                 "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "qt5-wayland", "qt6-wayland"],
         "mangowm": ["mangowm", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle",
-                    "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"],
+                    "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "qt5-wayland", "qt6-wayland",
+                    "xorg-xwayland", "foot", "wofi", "grim", "slurp", "wl-clipboard", "mako", "polkit-gnome"],
         "umbriel": ["umbriel", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle",
-                    "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"],
+                    "xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk", "qt5-wayland", "qt6-wayland",
+                    "xorg-xwayland", "foot", "wofi", "grim", "slurp", "wl-clipboard", "mako", "polkit-gnome"],
     }
 
     packages = de_packages.get(desktop, [])
@@ -345,13 +351,14 @@ def apply_desktop(config):
         packages.extend([
             "polkit", "pipewire", "wireplumber", "libnotify",
             "brightnessctl", "playerctl", "pamixer", "grim", "slurp",
-            "wl-clipboard", "cliphist", "xdg-desktop-portal", "xdg-desktop-portal-gtk"
+            "wl-clipboard", "cliphist", "xdg-desktop-portal", "xdg-desktop-portal-gtk",
+            "xorg-xwayland", "foot", "mako"
         ])
 
     if serpantinum:
         packages.extend([
             "serpantinum", "serpantinum-gamma", "serpantinum-audio",
-            "serpantinum-core", "quickshell"
+            "serpantinum-core", "quickshell-git", "quickshell"
         ])
 
     if packages:
@@ -362,6 +369,13 @@ def apply_desktop(config):
         except Exception as e:
             libcalamares.utils.warning("DE/WM package install had errors: {}".format(e))
 
+    # Deploy Serpantinum configs for Wayland compositors to target users
+    if serpantinum and desktop in ("sway", "hyprland", "niri", "mangowm", "umbriel"):
+        try:
+            deploy_serpantinum_configs(desktop)
+        except Exception as e:
+            libcalamares.utils.warning("Failed to deploy Serpantinum configs: {}".format(e))
+
     # Enable display manager
     try:
         if desktop == "kde-plasma":
@@ -370,6 +384,94 @@ def apply_desktop(config):
             check_target_env_call(["systemctl", "enable", "lightdm"])
     except Exception as e:
         libcalamares.utils.warning("Failed to enable display manager (continuing): {}".format(e))
+
+
+def _copy_tree(src, dst):
+    import shutil
+    if not os.path.exists(src):
+        return False
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.isdir(src):
+        if os.path.exists(dst):
+            # merge-copy
+            for root, dirs, files in os.walk(src):
+                rel = os.path.relpath(root, src)
+                target_root = dst if rel == "." else os.path.join(dst, rel)
+                os.makedirs(target_root, exist_ok=True)
+                for d in dirs:
+                    os.makedirs(os.path.join(target_root, d), exist_ok=True)
+                for fn in files:
+                    shutil.copy2(os.path.join(root, fn), os.path.join(target_root, fn))
+        else:
+            shutil.copytree(src, dst)
+    else:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    return True
+
+
+def deploy_serpantinum_configs(desktop):
+    """Deploy Serpantinum config files into target skel and existing user homes."""
+    root = _target_root()
+    if not root:
+        return
+
+    # Candidate source roots on target (installed by serpantinum packages)
+    src_roots = [
+        os.path.join(root, "usr/share/serpantinum"),
+        os.path.join(root, "etc/serpantinum"),
+        os.path.join(root, "usr/share/greatyiso/serpantinum"),
+    ]
+
+    # Common config dirs to copy if present
+    config_names = ["serpantinum", "quickshell", "hypr", "niri", "sway", "mango", "umbriel", "waybar", "foot", "fuzzel", "mako", "wofi"]
+
+    home_roots = [os.path.join(root, "etc/skel")]
+    home_base = os.path.join(root, "home")
+    if os.path.isdir(home_base):
+        for name in os.listdir(home_base):
+            home_roots.append(os.path.join(home_base, name))
+
+    deployed = 0
+    for home in home_roots:
+        if not os.path.isdir(home):
+            continue
+        cfg_dir = os.path.join(home, ".config")
+        os.makedirs(cfg_dir, exist_ok=True)
+
+        for src_root in src_roots:
+            if not os.path.isdir(src_root):
+                continue
+            # direct config folders
+            for name in config_names:
+                src = os.path.join(src_root, name)
+                dst = os.path.join(cfg_dir, name)
+                if os.path.exists(src):
+                    try:
+                        _copy_tree(src, dst)
+                        deployed += 1
+                    except Exception as e:
+                        libcalamares.utils.warning("Failed copying {} -> {}: {}".format(src, dst, e))
+            # also support nested .config layout
+            nested_cfg = os.path.join(src_root, ".config")
+            if os.path.isdir(nested_cfg):
+                for name in os.listdir(nested_cfg):
+                    src = os.path.join(nested_cfg, name)
+                    dst = os.path.join(cfg_dir, name)
+                    try:
+                        _copy_tree(src, dst)
+                        deployed += 1
+                    except Exception as e:
+                        libcalamares.utils.warning("Failed copying {} -> {}: {}".format(src, dst, e))
+
+        # Ensure a basic session hint for selected compositor if serpantinum provides one
+        # (best-effort; actual shell launch is handled by compositor config packages)
+        try:
+            os.makedirs(cfg_dir, exist_ok=True)
+        except Exception:
+            pass
+
+    libcalamares.utils.debug("Serpantinum config deploy completed (operations: {}, desktop={})".format(deployed, desktop))
 
 
 def apply_terminal(config):
@@ -541,33 +643,47 @@ def apply_packages(config):
 
 
 def cleanup_live_configs():
-    """Remove live ISO specific configs from target system."""
-    root = ""
-    try:
-        root = libcalamares.globalstorage.value("rootMountPoint") or ""
-    except Exception:
-        root = ""
+    """Remove live ISO specific configs/artifacts from target system."""
+    root = _target_root()
 
     def tp(*parts):
         return os.path.join(root, *parts)
 
-    # Remove SDDM live autologin
-    autologin = tp("etc/sddm.conf.d/autologin.conf")
-    if os.path.exists(autologin):
-        try:
-            os.remove(autologin)
-            libcalamares.utils.debug("Removed live autologin config: {}".format(autologin))
-        except Exception as e:
-            libcalamares.utils.warning("Failed to remove {}: {}".format(autologin, e))
+    # Remove all SDDM live config (autologin etc.) so installed system shows login screen
+    sddm_conf_dir = tp("etc/sddm.conf.d")
+    if os.path.isdir(sddm_conf_dir):
+        for name in os.listdir(sddm_conf_dir):
+            path = os.path.join(sddm_conf_dir, name)
+            try:
+                if os.path.isdir(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+                libcalamares.utils.debug("Removed SDDM live config: {}".format(path))
+            except Exception as e:
+                libcalamares.utils.warning("Failed to remove {}: {}".format(path, e))
 
-    # Remove live-specific sudoers rule if present (keep wheel group rights configured by users module)
-    live_sudoers = tp("etc/sudoers.d/greatyiso-live")
-    if os.path.exists(live_sudoers):
-        try:
-            os.remove(live_sudoers)
-            libcalamares.utils.debug("Removed live sudoers config: {}".format(live_sudoers))
-        except Exception as e:
-            libcalamares.utils.warning("Failed to remove {}: {}".format(live_sudoers, e))
+    # Remove live-specific sudoers rules if present (keep wheel group rights configured by users module)
+    sudoers_d = tp("etc/sudoers.d")
+    if os.path.isdir(sudoers_d):
+        for name in os.listdir(sudoers_d):
+            path = os.path.join(sudoers_d, name)
+            lname = name.lower()
+            should_remove = (lname == "greatyiso-live" or "live" in lname)
+            if not should_remove:
+                try:
+                    with open(path, "r", errors="ignore") as f:
+                        txt = f.read()
+                    if "live" in txt:
+                        should_remove = True
+                except Exception:
+                    pass
+            if should_remove:
+                try:
+                    os.remove(path)
+                    libcalamares.utils.debug("Removed live sudoers config: {}".format(path))
+                except Exception as e:
+                    libcalamares.utils.warning("Failed to remove {}: {}".format(path, e))
 
     # Ensure wheel sudoers file exists (safe default)
     wheel_sudoers = tp("etc/sudoers.d/wheel")
@@ -578,6 +694,68 @@ def cleanup_live_configs():
         os.chmod(wheel_sudoers, 0o440)
     except Exception as e:
         libcalamares.utils.warning("Failed to ensure wheel sudoers: {}".format(e))
+
+    # Remove installer desktop shortcut from skel and all user desktops
+    desktop_targets = [tp("etc/skel/Desktop/install-greatyiso.desktop")]
+    home_base = tp("home")
+    if os.path.isdir(home_base):
+        for name in os.listdir(home_base):
+            desktop_targets.append(os.path.join(home_base, name, "Desktop/install-greatyiso.desktop"))
+    # also common root desktop
+    desktop_targets.append(tp("root/Desktop/install-greatyiso.desktop"))
+    for path in desktop_targets:
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+                libcalamares.utils.debug("Removed installer desktop shortcut: {}".format(path))
+            except Exception as e:
+                libcalamares.utils.warning("Failed to remove {}: {}".format(path, e))
+
+    # Remove live user from target system (after install user was created by Calamares)
+    try:
+        rc, out, err = _run_target(["id", "live"])
+        if rc == 0:
+            rc2, out2, err2 = _run_target(["userdel", "-rf", "live"])
+            if rc2 == 0:
+                libcalamares.utils.debug("Removed live user from target")
+            else:
+                libcalamares.utils.warning("Failed to remove live user: {} {}".format(out2, err2))
+        else:
+            libcalamares.utils.debug("Live user not present in target, skipping removal")
+    except Exception as e:
+        libcalamares.utils.warning("Failed while removing live user: {}".format(e))
+
+    # Extra cleanup of live user traces in auth files
+    for rel in ("etc/group", "etc/gshadow", "etc/shadow", "etc/passwd"):
+        path = tp(rel)
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", errors="ignore") as f:
+                lines = f.readlines()
+            new_lines = []
+            changed = False
+            for line in lines:
+                if line.startswith("live:") or line.startswith("live,") or ",live," in line or line.endswith(",live\n") or line.startswith("live\n"):
+                    # For group-like lines keep group but strip member; for passwd/shadow remove line
+                    if rel in ("etc/group", "etc/gshadow") and ":" in line:
+                        parts = line.rstrip("\n").split(":")
+                        if len(parts) >= 4:
+                            members = [m for m in parts[3].split(",") if m and m != "live"]
+                            parts[3] = ",".join(members)
+                            new_lines.append(":".join(parts) + "\n")
+                            if parts[3] != line.rstrip("\n").split(":")[3]:
+                                changed = True
+                            continue
+                    changed = True
+                    continue
+                new_lines.append(line)
+            if changed:
+                with open(path, "w") as f:
+                    f.writelines(new_lines)
+                libcalamares.utils.debug("Cleaned live user traces from {}".format(path))
+        except Exception as e:
+            libcalamares.utils.warning("Failed to clean {}: {}".format(path, e))
 
 
 def _write_target_mkinitcpio_conf():
