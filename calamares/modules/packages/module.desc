@@ -1,0 +1,143 @@
+# GreatyISO Additional Packages Selection Module Configuration
+
+name: "packages"
+version: 1
+description: "Select additional software to install"
+dependencies:
+    - "firewall"
+priority: 120
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    categories:
+        - id: "communication"
+          name: "Communication"
+          packages:
+            - id: "telegram-desktop"
+              name: "telegram-desktop"
+              label: "Telegram Desktop"
+              description: "Official Telegram desktop client"
+              default: true
+            - id: "vesktop"
+              name: "vesktop"
+              label: "Vesktop (Discord)"
+              description: "Electron-based Discord client with Vencord support"
+              default: true
+            - id: "discord"
+              name: "discord"
+              label: "Discord"
+              description: "Official Discord client (Electron)"
+              default: false
+
+        - id: "browsers"
+          name: "Web Browsers"
+          packages:
+            - id: "helium-browser-bin"
+              name: "helium-browser-bin"
+              label: "Helium Browser"
+              description: "Privacy-focused Chromium-based browser"
+              default: true
+            - id: "librewolf-bin"
+              name: "librewolf-bin"
+              label: "LibreWolf"
+              description: "Privacy-focused Firefox fork"
+              default: true
+            - id: "firefox"
+              name: "firefox"
+              label: "Firefox"
+              description: "Mozilla Firefox web browser"
+              default: false
+
+        - id: "media"
+          name: "Media"
+          packages:
+            - id: "spotify"
+              name: "spotify"
+              label: "Spotify"
+              description: "Music streaming client"
+              default: true
+            - id: "spotify-launcher"
+              name: "spotify-launcher"
+              label: "Spotify Launcher"
+              description: "Spotify with automatic updates via flatpak"
+              default: false
+
+        - id: "development"
+          name: "Development"
+          packages:
+            - id: "neovim"
+              name: "neovim"
+              label: "Neovim + LazyVim"
+              description: "Modern Vim-based editor with LazyVim configuration"
+              default: true
+            - id: "vscode"
+              name: "code"
+              label: "Visual Studio Code"
+              description: "Microsoft's code editor"
+              default: false
+            - id: "git"
+              name: "git"
+              label: "Git"
+              description: "Distributed version control system"
+              default: true
+            - id: "docker"
+              name: "docker"
+              label: "Docker"
+              description: "Container platform"
+              default: false
+
+        - id: "utilities"
+          name: "Utilities"
+          packages:
+            - id: "htop"
+              name: "htop"
+              label: "htop"
+              description: "Interactive process viewer"
+              default: true
+            - id: "btop"
+              name: "btop"
+              label: "btop++"
+              description: "Modern resource monitor"
+              default: true
+            - id: "fastfetch"
+              name: "fastfetch"
+              label: "Fastfetch"
+              description: "Fast system information tool"
+              default: true
+            - id: "eza"
+              name: "eza"
+              label: "eza (modern ls)"
+              description: "Modern replacement for ls"
+              default: true
+            - id: "bat"
+              name: "bat"
+              label: "bat (modern cat)"
+              description: "Syntax-highlighting cat clone"
+              default: true
+            - id: "fd"
+              name: "fd"
+              label: "fd (modern find)"
+              description: "Simple, fast find alternative"
+              default: true
+            - id: "ripgrep"
+              name: "ripgrep"
+              label: "ripgrep (modern grep)"
+              description: "Fast recursive search tool"
+              default: true
+            - id: "zoxide"
+              name: "zoxide"
+              label: "zoxide (smart cd)"
+              description: "Smarter cd command"
+              default: true
+            - id: "fzf"
+              name: "fzf"
+              label: "fzf (fuzzy finder)"
+              description: "Command-line fuzzy finder"
+              default: true
+
+    # AUR helpers (always installed)
+    aur_helpers:
+        - "yay"
+        - "paru"

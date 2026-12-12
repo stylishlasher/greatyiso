@@ -1,0 +1,16 @@
+# GreatyISO Finished Module Configuration
+
+name: "finished"
+version: 1
+description: "Installation complete"
+dependencies:
+    - "install"
+priority: 160
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    show_restart_button: true
+    show_log_button: true
+    message: "GreatyISO has been successfully installed! Please restart your computer to start using your new system."

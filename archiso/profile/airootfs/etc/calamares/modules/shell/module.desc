@@ -1,0 +1,46 @@
+# GreatyISO Shell Selection Module Configuration
+
+name: "shell"
+version: 1
+description: "Select default shell with plugins and prompt configuration"
+dependencies:
+    - "monitor"
+priority: 100
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    shells:
+        - id: "bash"
+          name: "bash"
+          label: "Bash"
+          description: "Classic POSIX-compliant shell with modern plugins"
+          default: true
+          plugins: ["bash-completion", "fzf", "zoxide", "eza", "bat", "fd", "ripgrep"]
+          prompt: "starship"
+          config_files: [".bashrc", ".bash_profile", ".config/starship.toml"]
+        - id: "fish"
+          name: "fish"
+          label: "Fish"
+          description: "User-friendly shell with autosuggestions and syntax highlighting out of the box"
+          default: false
+          plugins: ["tide", "fzf", "zoxide", "eza", "bat", "fd", "ripgrep"]
+          prompt: "tide"
+          config_files: ["config.fish", "conf.d/*.fish", ".config/starship.toml"]
+        - id: "zsh"
+          name: "zsh"
+          label: "Zsh"
+          description: "Powerful shell with extensive plugin ecosystem"
+          default: false
+          plugins: ["zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "zoxide", "eza", "bat", "fd", "ripgrep", "powerlevel10k"]
+          prompt: "powerlevel10k"
+          config_files: [".zshrc", ".zprofile", ".p10k.zsh"]
+
+    # Fastfetch configuration
+    fastfetch:
+        enabled: true
+        logo: "arch"
+        structure: ["os", "ker", "up", "pkg", "sh", "wm", "term", "mem"]
+        separator: "user@host"
+        palette: "dots"

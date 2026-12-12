@@ -1,0 +1,117 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on upstream serpantinum by Illia Miroshnichenko
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=serpantinum
+pkgver=2.7.3
+pkgrel=1
+pkgdesc="Serpantinum shell for Wayland compositors (Hyprland, Niri, Mangowm, Umbriel) - GreatyISO edition"
+arch=('x86_64')
+url="https://github.com/ilyamiro/serpantinum"
+license=('AGPL-3.0-or-later')
+depends=(
+    'quickshell'
+    'serpantinum-gamma'
+    'serpantinum-audio'
+    'serpantinum-core'
+    'jq'
+    'curl'
+    'git'
+    'python'
+    'pam'
+    'polkit'
+    'sddm'
+)
+makedepends=('git')
+optdepends=(
+    'hyprland: Hyprland compositor support'
+    'niri: Niri compositor support'
+    'mangowm: Mangowm compositor support'
+    'umbriel: Umbriel compositor support'
+    'kitty: Terminal emulator (optional)'
+    'foot: Terminal emulator (optional)'
+    'ghostty: Terminal emulator (optional)'
+    'alacritty: Terminal emulator (optional)'
+    'bibata-cursor-theme: Cursor theme'
+    'wallpapers: Additional wallpapers'
+)
+provides=('serpantinum')
+conflicts=('serpantinum-git')
+backup=()
+source=(
+    "serpantinum-${pkgver}.tar.gz::https://github.com/ilyamiro/serpantinum/archive/refs/tags/v${pkgver}.tar.gz"
+    "greatyiso-install.sh"
+    "greatyiso-config.patch"
+)
+sha256sums=('SKIP'
+           'SKIP'
+           'SKIP')
+
+# For local development, use:
+# source=("${pkgname}-${pkgver}::git+file:///home/lislash/greatyiso/upstream/serpantinum#tag=v${pkgver}")
+# sha256sums=('SKIP')
+
+prepare() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Apply GreatyISO-specific patches
+    if [ -f "${srcdir}/greatyiso-config.patch" ]; then
+        patch -p1 < "${srcdir}/greatyiso-config.patch"
+    fi
+}
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    # No compilation needed for main package (scripts and configs only)
+    # Daemons are built separately in their own packages
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Install main scripts and modules
+    install -dm755 "${pkgdir}/usr/share/serpantinum"
+    cp -r src "${pkgdir}/usr/share/serpantinum/"
+    cp -r config "${pkgdir}/usr/share/serpantinum/"
+    cp -r compositors "${pkgdir}/usr/share/serpantinum/"
+    cp -r install "${pkgdir}/usr/share/serpantinum/"
+    cp version.txt "${pkgdir}/usr/share/serpantinum/"
+    cp LICENSE.md "${pkgdir}/usr/share/serpantinum/LICENSE"
+
+    # Install GreatyISO non-interactive installer
+    install -Dm755 "${srcdir}/greatyiso-install.sh" "${pkgdir}/usr/bin/serpantinum-greatyiso-install"
+
+    # Install default configs for supported compositors
+    for comp in hyprland niri mangowm umbriel; do
+        if [ -d "compositors/${comp}" ]; then
+            install -dm755 "${pkgdir}/usr/share/serpantinum/compositors/${comp}"
+            cp -r "compositors/${comp}/." "${pkgdir}/usr/share/serpantinum/compositors/${comp}/"
+        fi
+    done
+
+    # Install systemd service files
+    install -dm755 "${pkgdir}/usr/lib/systemd/user"
+    for service in serpantinum-core serpantinum-audio serpantinum-gamma; do
+        if [ -f "services/${service}.service" ]; then
+            install -Dm644 "services/${service}.service" "${pkgdir}/usr/lib/systemd/user/${service}.service"
+        fi
+    done
+
+    # Install PAM configuration
+    install -dm755 "${pkgdir}/etc/pam.d"
+    install -Dm644 /dev/stdin "${pkgdir}/etc/pam.d/serpantinum" <<'EOF'
+# Serpantinum PAM configuration
+-auth       sufficient   pam_fprintd.so
+auth        include      system-auth
+account     include      system-auth
+EOF
+
+    # Install SDDM theme
+    if [ -d "config/sddm/themes/material-you" ]; then
+        install -dm755 "${pkgdir}/usr/share/sddm/themes/material-you"
+        cp -r "config/sddm/themes/material-you/." "${pkgdir}/usr/share/sddm/themes/material-you/"
+    fi
+
+    # Install license
+    install -Dm644 LICENSE.md "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

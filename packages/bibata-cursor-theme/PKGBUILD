@@ -1,0 +1,49 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on bibata-cursor-theme from AUR
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=bibata-cursor-theme
+pkgver=2.0.4
+pkgrel=1
+pkgdesc="Material Based Cursor Theme (GreatyISO edition)"
+arch=('any')
+url="https://github.com/ful1e5/Bibata_Cursor"
+license=('GPL-3.0-or-later')
+source=(
+    "bibata-cursor-theme-${pkgver}.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Modern-Ice.tar.gz"
+    "bibata-cursor-theme-${pkgver}-Modern-Classic.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Modern-Classic.tar.gz"
+    "bibata-cursor-theme-${pkgver}-Modern-Amber.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Modern-Amber.tar.gz"
+    "bibata-cursor-theme-${pkgver}-Original-Ice.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Original-Ice.tar.gz"
+    "bibata-cursor-theme-${pkgver}-Original-Classic.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Original-Classic.tar.gz"
+    "bibata-cursor-theme-${pkgver}-Original-Amber.tar.gz::https://github.com/ful1e5/Bibata_Cursor/releases/download/v${pkgver}/Bibata-Original-Amber.tar.gz"
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+    cd "${srcdir}"
+
+    # Install all variants
+    local variants=(
+        "Bibata-Modern-Ice"
+        "Bibata-Modern-Classic"
+        "Bibata-Modern-Amber"
+        "Bibata-Original-Ice"
+        "Bibata-Original-Classic"
+        "Bibata-Original-Amber"
+    )
+
+    for variant in "${variants[@]}"; do
+        if [[ -d "$variant" ]]; then
+            install -dm755 "${pkgdir}/usr/share/icons/${variant}"
+            cp -r "${variant}/." "${pkgdir}/usr/share/icons/${variant}/"
+        fi
+    done
+
+    # Install license
+    install -Dm644 Bibata-Modern-Ice/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || \
+    install -Dm644 Bibata-Modern-Classic/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || \
+    install -Dm644 Bibata-Modern-Amber/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || \
+    install -Dm644 Bibata-Original-Ice/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || \
+    install -Dm644 Bibata-Original-Classic/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || \
+    install -Dm644 Bibata-Original-Amber/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

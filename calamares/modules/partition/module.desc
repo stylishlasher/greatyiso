@@ -1,0 +1,131 @@
+# GreatyISO Partition Module Configuration
+# Based on Calamares partition module with GreatyISO customizations
+
+name: "partition"
+version: 1
+description: "Disk partitioning with ext4/btrfs, swap calculation, and btrfs subvolumes"
+dependencies:
+    - "hardwarecheck"
+priority: 20
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    # Filesystem presets
+    filesystems:
+        ext4:
+            name: "ext4"
+            label: "ext4 (Traditional)"
+            description: "Traditional Linux filesystem with proven stability"
+            presets:
+                - id: "no-swap"
+                  name: "No Swap"
+                  description: "No swap partition (not recommended for hibernation)"
+                  swap: false
+                  hibernation: false
+                - id: "optimal-swap"
+                  name: "Optimal Swap"
+                  description: "Automatically calculated optimal swap size based on RAM"
+                  swap: true
+                  hibernation: false
+                  swap_calculation: "optimal"
+                - id: "hibernation-swap"
+                  name: "Hibernation Swap"
+                  description: "Swap size = RAM + 2GB for hibernation support"
+                  swap: true
+                  hibernation: true
+                  swap_calculation: "hibernation"
+
+        btrfs:
+            name: "btrfs"
+            label: "btrfs (Modern)"
+            description: "Modern filesystem with snapshots, compression, and subvolumes"
+            presets:
+                - id: "no-swap"
+                  name: "No Swap"
+                  description: "No swap partition (not recommended for hibernation)"
+                  swap: false
+                  hibernation: false
+                - id: "optimal-swap"
+                  name: "Optimal Swap"
+                  description: "Automatically calculated optimal swap size based on RAM"
+                  swap: true
+                  hibernation: false
+                  swap_calculation: "optimal"
+                - id: "hibernation-swap"
+                  name: "Hibernation Swap"
+                  description: "Swap size = RAM + 2GB for hibernation support"
+                  swap: true
+                  hibernation: true
+                  swap_calculation: "hibernation"
+
+            # Btrfs subvolumes (created automatically)
+            subvolumes:
+                - name: "@"
+                  mountpoint: "/"
+                  options: "compress=zstd,noatime"
+                - name: "@home"
+                  mountpoint: "/home"
+                  options: "compress=zstd,noatime"
+                - name: "@cache"
+                  mountpoint: "/var/cache"
+                  options: "compress=zstd,noatime"
+                - name: "@log"
+                  mountpoint: "/var/log"
+                  options: "compress=zstd,noatime"
+                - name: "@snapshots"
+                  mountpoint: "/.snapshots"
+                  options: "compress=zstd,noatime"
+
+            # Snapshot configuration
+            snapshots:
+                enabled: true
+                tool: "snapper"  # or "timeshift"
+                grub_btrfs: true
+                snap_pac: true
+
+    # Partition modes
+    modes:
+        - id: "manual"
+          name: "Manual Partitioning"
+          description: "Manually create and manage partitions"
+        - id: "alongside"
+          name: "Install Alongside"
+          description: "Install GreatyISO alongside existing operating systems"
+        - id: "replace"
+          name: "Replace a Partition"
+          description: "Replace an existing partition with GreatyISO"
+        - id: "erase"
+          name: "Erase Disk"
+          description: "Erase entire disk and install GreatyISO (uses presets above)"
+
+    # Swap calculation formulas
+    swap_calculation:
+        optimal:
+            # Based on Red Hat / Fedora recommendations
+            # RAM < 2GB: 2x RAM
+            # RAM 2-8GB: RAM + 2GB
+            # RAM 8-64GB: 0.5x RAM + 2GB
+            # RAM > 64GB: 4GB (or workload dependent)
+            formula: "if ram < 2: 2*ram; elif ram < 8: ram + 2; elif ram < 64: ram/2 + 2; else: 4"
+            unit: "GB"
+        hibernation:
+            # RAM + 2GB overhead for kernel and memory compression
+            formula: "ram + 2"
+            unit: "GB"
+
+    # Default filesystem
+    default_filesystem: "btrfs"
+
+    # Default preset
+    default_preset: "optimal-swap"
+
+    # Encryption
+    luks_encryption:
+        enabled: true
+        default: false
+        cipher: "aes-xts-plain64"
+        key_size: 512
+        hash: "sha512"
+        iter_time: 5000

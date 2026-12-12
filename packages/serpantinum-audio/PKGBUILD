@@ -1,0 +1,96 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on upstream serpantinum-audio by Illia Miroshnichenko
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=serpantinum-audio
+pkgver=0.4.1
+pkgrel=1
+pkgdesc="PipeWire audio daemon for Serpantinum - GreatyISO edition"
+arch=('x86_64')
+url="https://github.com/ilyamiro/serpantinum-audio"
+license=('AGPL-3.0-or-later')
+depends=(
+    'gcc-libs'
+    'glibc'
+    'pipewire'
+    'libpipewire'
+    'spa'
+    'libldac'
+    'libfreeaptx'
+    'bluez-libs'
+    'sbc'
+    'opus'
+    'ffmpeg'
+)
+makedepends=(
+    'cmake'
+    'ninja'
+    'git'
+    'pipewire'
+    'spa'
+    'libpipewire'
+    'libldac'
+    'libfreeaptx'
+    'bluez-libs'
+    'sbc'
+    'opus'
+    'ffmpeg'
+)
+provides=('serpantinum-audio')
+conflicts=('serpantinum-audio-git')
+source=(
+    "serpantinum-audio-${pkgver}.tar.gz::https://github.com/ilyamiro/serpantinum-audio/archive/refs/tags/v${pkgver}.tar.gz"
+)
+sha256sums=('SKIP')
+
+# For local development, use:
+# source=("${pkgname}-${pkgver}::git+file:///home/lislash/greatyiso/upstream/serpantinum-audio#tag=v${pkgver}")
+# sha256sums=('SKIP')
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Build with CMake
+    cmake -B build -S . \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBEXECDIR=lib/serpantinum \
+        -Wno-dev
+
+    cmake --build build --config Release -j$(nproc)
+}
+
+check() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    if [ -f "build/test" ]; then
+        ctest --test-dir build --output-on-failure
+    fi
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Install binary
+    DESTDIR="${pkgdir}" cmake --install build --config Release
+
+    # Install systemd service
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/serpantinum-audio.service" <<'EOF'
+[Unit]
+Description=Serpantinum Audio Daemon
+Documentation=https://github.com/ilyamiro/serpantinum-audio
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/serpantinum/serpantinum-audio daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=pipewire.service
+EOF
+
+    # Install license
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

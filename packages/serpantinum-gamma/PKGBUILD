@@ -1,0 +1,78 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on upstream serpantinum-gamma by Illia Miroshnichenko
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=serpantinum-gamma
+pkgver=0.7.1
+pkgrel=1
+pkgdesc="Display temperature, brightness and gamma over D-Bus on Wayland - GreatyISO edition"
+arch=('x86_64')
+url="https://github.com/ilyamiro/serpantinum-gamma"
+license=('AGPL-3.0-or-later')
+depends=(
+    'gcc-libs'
+    'glibc'
+    'wayland'
+    'libdrm'
+)
+makedepends=(
+    'rust'
+    'cargo'
+    'git'
+    'wayland-protocols'
+    'libdrm'
+)
+provides=('serpantinum-gamma')
+conflicts=('serpantinum-gamma-git')
+source=(
+    "serpantinum-gamma-${pkgver}.tar.gz::https://github.com/ilyamiro/serpantinum-gamma/archive/refs/tags/v${pkgver}.tar.gz"
+)
+sha256sums=('SKIP')
+
+# For local development, use:
+# source=("${pkgname}-${pkgver}::git+file:///home/lislash/greatyiso/upstream/serpantinum-gamma#tag=v${pkgver}")
+# sha256sums=('SKIP')
+
+build() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Build with optimizations
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --release --locked
+}
+
+check() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo test --release --locked
+}
+
+package() {
+    cd "${srcdir}/${pkgname}-${pkgver}"
+
+    # Install binary
+    install -Dm755 "target/release/serpantinum-gamma" "${pkgdir}/usr/lib/serpantinum/serpantinum-gamma"
+
+    # Install systemd service
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/serpantinum-gamma.service" <<'EOF'
+[Unit]
+Description=Serpantinum Gamma Daemon
+Documentation=https://github.com/ilyamiro/serpantinum-gamma
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/serpantinum/serpantinum-gamma
+Restart=on-failure
+RestartSec=5
+Environment=RUST_BACKTRACE=1
+
+[Install]
+WantedBy=wayland-session.target
+EOF
+
+    # Install license
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

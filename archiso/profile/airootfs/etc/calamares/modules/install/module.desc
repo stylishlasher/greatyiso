@@ -1,0 +1,19 @@
+# GreatyISO Install Module Configuration
+
+name: "install"
+version: 1
+description: "Installation process"
+dependencies:
+    - "summary"
+priority: 150
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    # Run custom scripts after installation
+    post_install_scripts:
+        - "serpantinum-greatyiso-install"
+        - "configure-mkinitcpio"
+        - "configure-grub"
+        - "enable-services"

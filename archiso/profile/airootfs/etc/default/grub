@@ -1,0 +1,22 @@
+# GreatyISO GRUB Configuration
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+GRUB_DEFAULT=saved
+GRUB_SAVEDEFAULT=true
+GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=menu
+GRUB_DISTRIBUTOR="GreatyISO"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 rd.udev.log_priority=3 vga=current"
+GRUB_CMDLINE_LINUX=""
+GRUB_PRELOAD_MODULES="part_gpt part_msdos btrfs"
+GRUB_ENABLE_CRYPTODISK=y
+GRUB_TERMINAL_INPUT=console
+GRUB_TERMINAL_OUTPUT=gfxterm
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_DISABLE_RECOVERY=true
+GRUB_DISABLE_OS_PROBER=false
+GRUB_COLOR_NORMAL="white/black"
+GRUB_COLOR_HIGHLIGHT="blue/white"
+GRUB_THEME="/usr/share/grub/themes/greatyiso/theme.txt"

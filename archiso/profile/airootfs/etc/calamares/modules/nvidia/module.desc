@@ -1,0 +1,48 @@
+# GreatyISO NVIDIA Drivers Module Configuration
+
+name: "nvidia"
+version: 1
+description: "NVIDIA GPU detection and driver installation"
+dependencies:
+    - "kernel"
+priority: 50
+widget: "main.py"
+required: false  # Optional - only shown if NVIDIA GPU detected
+
+# GreatyISO specific settings
+greatyiso:
+    auto_detect: true
+    drivers:
+        - id: "nvidia-dkms"
+          name: "nvidia-dkms"
+          label: "NVIDIA DKMS (Recommended)"
+          description: "DKMS version - automatically rebuilds kernel modules on kernel updates"
+          default: true
+          recommended: true
+          packages: ["nvidia-dkms", "nvidia-utils", "lib32-nvidia-utils", "nvidia-settings"]
+        - id: "nvidia-open-dkms"
+          name: "nvidia-open-dkms"
+          label: "NVIDIA Open DKMS (Newer GPUs)"
+          description: "Open kernel module for Turing/Ampere+ GPUs (RTX 2000+)"
+          default: false
+          recommended: false
+          packages: ["nvidia-open-dkms", "nvidia-utils", "lib32-nvidia-utils", "nvidia-settings"]
+        - id: "nvidia"
+          name: "nvidia"
+          label: "NVIDIA (Pre-built)"
+          description: "Pre-built modules - must match kernel version exactly"
+          default: false
+          recommended: false
+          packages: ["nvidia", "nvidia-utils", "lib32-nvidia-utils", "nvidia-settings"]
+
+    kernel_parameters:
+        - "nvidia_drm.modeset=1"
+        - "nvidia.NVreg_PreserveVideoMemoryAllocations=1"
+
+    mkinitcpio_modules:
+        - "nvidia"
+        - "nvidia_modeset"
+        - "nvidia_uvm"
+        - "nvidia_drm"
+
+    pacman_hook: true  # Auto-regenerate initramfs on nvidia/dkms updates

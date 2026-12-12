@@ -1,0 +1,85 @@
+# GreatyISO Ghostty Configuration
+# Fast, native, cross-platform terminal
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+# Font
+font-family = "JetBrainsMono Nerd Font"
+font-size = 11
+
+# Colors (Catppuccin Mocha)
+background = "#1e1e2e"
+foreground = "#cdd6f4"
+cursor-color = "#f5e0dc"
+selection-background = "#313244"
+selection-foreground = "#cdd6f4"
+
+# Black
+palette = 0=#1e1e2e
+palette = 8=#6c7086
+
+# Red
+palette = 1=#f38ba8
+palette = 9=#f38ba8
+
+# Green
+palette = 2=#a6e3a1
+palette = 10=#a6e3a1
+
+# Yellow
+palette = 3=#f9e2af
+palette = 11=#f9e2af
+
+# Blue
+palette = 4=#89b4fa
+palette = 12=#89b4fa
+
+# Magenta
+palette = 5=#cba6f7
+palette = 13=#cba6f7
+
+# Cyan
+palette = 6=#94e2d5
+palette = 14=#94e2d5
+
+# White
+palette = 7=#bac2de
+palette = 15=#cdd6f4
+
+# Window
+window-width = 120
+window-height = 40
+window-padding-x = 10
+window-padding-y = 10
+window-title = "Ghostty"
+window-decoration = "client"
+
+# Scrollback
+scrollback-lines = 10000
+
+# Cursor
+cursor-style = "block"
+cursor-blink = true
+
+# Performance
+max-fps = 144
+sync-to-monitor = true
+
+# Shell integration
+shell-integration = "detect"
+
+# Ligatures
+font-feature = "+liga"
+
+# Key bindings
+keybind = "ctrl+shift+c=copy_to_clipboard"
+keybind = "ctrl+shift+v=paste_from_clipboard"
+keybind = "ctrl+shift+n=new_window"
+keybind = "ctrl+shift+t=new_tab"
+keybind = "ctrl+shift+w=close_tab"
+keybind = "ctrl+shift+q=close_window"
+keybind = "ctrl+plus=increase_font_size"
+keybind = "ctrl+minus=decrease_font_size"
+keybind = "ctrl+0=reset_font_size"
+keybind = "f11=toggle_fullscreen"
+keybind = "ctrl+shift+f=search"

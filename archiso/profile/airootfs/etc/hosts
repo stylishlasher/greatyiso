@@ -1,0 +1,7 @@
+# GreatyISO Hosts File
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+127.0.0.1   localhost
+::1         localhost
+127.0.1.1   greatyiso.localdomain greatyiso

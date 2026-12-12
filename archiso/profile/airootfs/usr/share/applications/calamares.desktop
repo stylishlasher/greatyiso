@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Install GreatyISO
+GenericName=OS Installer
+Comment=Install GreatyISO to your hard drive
+Exec=calamares_polkit %u
+Icon=greatyiso-installer
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true
+Keywords=install;setup;greatyiso;arch;

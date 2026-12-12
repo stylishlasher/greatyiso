@@ -1,0 +1,109 @@
+# GreatyISO Desktop Environment Selection Module Configuration
+
+name: "desktop"
+version: 1
+description: "Select desktop environment or window manager"
+dependencies:
+    - "nvidia"
+priority: 60
+widget: "main.py"
+required: true
+
+# GreatyISO specific settings
+greatyiso:
+    environments:
+        # Desktop Environments
+        - id: "kde-plasma"
+          name: "plasma"
+          label: "KDE Plasma"
+          type: "de"
+          description: "Feature-rich, customizable desktop environment with modern look and feel"
+          packages: ["plasma-meta", "konsole", "dolphin", "kate", "kde-system-meta", "sddm"]
+          default: true
+          recommended_for: ["high-end", "medium"]
+          provides_wayland: true
+          serpantinum_shell: false
+
+        - id: "xfce"
+          name: "xfce4"
+          label: "XFCE"
+          type: "de"
+          description: "Lightweight, fast, and stable traditional desktop environment"
+          packages: ["xfce4", "xfce4-goodies", "lightdm", "lightdm-gtk-greeter"]
+          default: false
+          recommended_for: ["low-end", "medium", "high-end"]
+          provides_wayland: false
+          serpantinum_shell: false
+
+        # Wayland Compositors
+        - id: "hyprland"
+          name: "hyprland"
+          label: "Hyprland"
+          type: "wm"
+          description: "Dynamic tiling Wayland compositor with animations and eye-candy"
+          packages: ["hyprland", "waybar", "rofi-wayland", "hyprpaper", "hyprlock", "hypridle", "xdg-desktop-portal-hyprland", "qt5-wayland", "qt6-wayland"]
+          default: false
+          recommended_for: ["high-end", "medium"]
+          provides_wayland: true
+          serpantinum_shell: true
+          serpantinum_label: "Serpantinum Shell for Hyprland"
+
+        - id: "niri"
+          name: "niri"
+          label: "Niri"
+          type: "wm"
+          description: "Scrollable-tiling Wayland compositor with unique workflow"
+          packages: ["niri", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle", "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"]
+          default: false
+          recommended_for: ["high-end", "medium"]
+          provides_wayland: true
+          serpantinum_shell: true
+          serpantinum_label: "Serpantinum Shell for Niri"
+
+        - id: "mangowm"
+          name: "mangowm"
+          label: "Mangowm"
+          type: "wm"
+          description: "Minimalist tiling Wayland compositor written in Rust"
+          packages: ["mangowm", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle", "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"]
+          default: false
+          recommended_for: ["high-end", "medium", "low-end"]
+          provides_wayland: true
+          serpantinum_shell: true
+          serpantinum_label: "Serpantinum Shell for Mangowm"
+
+        - id: "umbriel"
+          name: "umbriel"
+          label: "Umbriel"
+          type: "wm"
+          description: "Lightweight dynamic tiling Wayland compositor"
+          packages: ["umbriel", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle", "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland"]
+          default: false
+          recommended_for: ["high-end", "medium", "low-end"]
+          provides_wayland: true
+          serpantinum_shell: true
+          serpantinum_label: "Serpantinum Shell for Umbriel"
+
+    # Common packages for all Wayland compositors
+    wayland_common:
+        - "polkit"
+        - "pipewire"
+        - "wireplumber"
+        - "libnotify"
+        - "brightnessctl"
+        - "playerctl"
+        - "pamixer"
+        - "grim"
+        - "slurp"
+        - "wl-clipboard"
+        - "cliphist"
+        - "xdg-desktop-portal"
+        - "xdg-desktop-portal-gtk"
+
+    # Serpantinum packages (installed when shell enabled)
+    serpantinum_packages:
+        - "serpantinum"
+        - "serpantinum-gamma"
+        - "serpantinum-audio"
+        - "serpantinum-core"
+        - "quickshell"

@@ -1,0 +1,57 @@
+# GreatyISO GRUB Theme
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+# Colors
+title-color: "#89b4fa"
+title-font: "Noto Sans Bold 24"
+message-color: "#cdd6f4"
+message-font: "Noto Sans 14"
+terminal-border: "#45475a"
+terminal-box: "#1e1e2e@0.8"
+terminal-font: "JetBrainsMono Nerd Font 12"
+
+# Boot menu
++ boot_menu {
+  left = 10%
+  top = 20%
+  width = 80%
+  height = 60%
+  item_font = "Noto Sans 16"
+  item_color = "#cdd6f4"
+  selected_item_color = "#1e1e2e"
+  selected_item_font = "Noto Sans Bold 16"
+  selected_item_pixmap_style = "greatyiso_selected_*.png"
+  item_padding = 10
+  item_spacing = 10
+  item_icon_space = 20
+  icon_width = 48
+  icon_height = 48
+  scrollbar = true
+  scrollbar_thumb = "scrollbar_thumb_*.png"
+  scrollbar_frame = "scrollbar_frame_*.png"
+  menu_pixmap_style = "menu_*.png"
+}
+
+# Progress bar
++ progress_bar {
+  id = "__timeout__"
+  left = 10%
+  top = 85%
+  width = 80%
+  height = 8
+  bg_color = "#313244"
+  fg_color = "#89b4fa"
+  border_color = "#45475a"
+  text_color = "#cdd6f4"
+  font = "Noto Sans 10"
+  text = "@TIMEOUT_NOTIFICATION_SHORT@"
+}
+
+# Background
+desktop-image: "background.png"
+desktop-color: "#1e1e2e"
+
+# Terminal
+terminal_box: "terminal_box_*.png"
+terminal_font: "JetBrainsMono Nerd Font 12"

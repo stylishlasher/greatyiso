@@ -1,0 +1,19 @@
+# GreatyISO Systemd Preset
+# Enable services by default
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+enable NetworkManager.service
+enable sddm.service
+enable bluetooth.service
+enable cups.service
+enable tlp.service
+enable thermald.service
+enable systemd-timesyncd.service
+enable systemd-resolved.service
+enable fstrim.timer
+enable pipewire.socket
+enable wireplumber.service
+enable libvirtd.service
+enable virtlogd.socket
+enable virtlockd.socket

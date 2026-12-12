@@ -1,0 +1,87 @@
+# GreatyISO Powerlevel10k Configuration
+# Minimal, fast prompt for zsh
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+# Powerlevel10k instant prompt
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# Minimal prompt style
+typeset -g POWERLEVEL9K_CONFIG_FILE=${${(%):-%x}:a}
+
+# Left prompt elements
+typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(
+  os_icon
+  dir
+  vcs
+  prompt_char
+)
+
+# Right prompt elements
+typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(
+  status
+  command_execution_time
+  background_jobs
+  time
+)
+
+# Basic style
+typeset -g POWERLEVEL9K_MODE=nerdfont-complete
+typeset -g POWERLEVEL9K_ICON_PADDING=moderate
+
+# OS icon
+typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=4
+typeset -g POWERLEVEL9K_OS_ICON_BACKGROUND=0
+
+# Directory
+typeset -g POWERLEVEL9K_DIR_FOREGROUND=6
+typeset -g POWERLEVEL9K_DIR_BACKGROUND=0
+typeset -g POWERLEVEL9K_SHORTEN_STRATEGY=truncate_to_unique
+typeset -g POWERLEVEL9K_SHORTEN_DELIMITER=
+typeset -g POWERLEVEL9K_DIR_MAX_LENGTH=80
+
+# VCS (Git)
+typeset -g POWERLEVEL9K_VCS_CLEAN_FOREGROUND=2
+typeset -g POWERLEVEL9K_VCS_CLEAN_BACKGROUND=0
+typeset -g POWERLEVEL9K_VCS_UNTRACKED_FOREGROUND=3
+typeset -g POWERLEVEL9K_VCS_UNTRACKED_BACKGROUND=0
+typeset -g POWERLEVEL9K_VCS_MODIFIED_FOREGROUND=1
+typeset -g POWERLEVEL9K_VCS_MODIFIED_BACKGROUND=0
+typeset -g POWERLEVEL9K_VCS_LOADING_FOREGROUND=8
+typeset -g POWERLEVEL9K_VCS_LOADING_BACKGROUND=0
+
+# Prompt character
+typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=2
+typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=1
+typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIINS_CONTENT_EXPANSION='❯'
+typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VICMD_CONTENT_EXPANSION='❮'
+typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIVIS_CONTENT_EXPANSION='Ⅴ'
+typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIOWR_CONTENT_EXPANSION='▶'
+
+# Status
+typeset -g POWERLEVEL9K_STATUS_OK=false
+typeset -g POWERLEVEL9K_STATUS_ERROR_FOREGROUND=1
+typeset -g POWERLEVEL9K_STATUS_ERROR_BACKGROUND=0
+
+# Command execution time
+typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_THRESHOLD=3
+typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_FOREGROUND=3
+typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_BACKGROUND=0
+
+# Background jobs
+typeset -g POWERLEVEL9K_BACKGROUND_JOBS_FOREGROUND=5
+typeset -g POWERLEVEL9K_BACKGROUND_JOBS_BACKGROUND=0
+
+# Time
+typeset -g POWERLEVEL9K_TIME_FOREGROUND=8
+typeset -g POWERLEVEL9K_TIME_BACKGROUND=0
+typeset -g POWERLEVEL9K_TIME_FORMAT=%D{%H:%M}
+
+# Transient prompt
+typeset -g POWERLEVEL9K_TRANSIENT_PROMPT=always
+typeset -g POWERLEVEL9K_INSTANT_PROMPT=quiet
+
+# Disable configuration wizard
+typeset -g POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true

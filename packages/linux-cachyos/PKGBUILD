@@ -1,0 +1,142 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on linux-cachyos from CachyOS repositories
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=linux-cachyos
+pkgver=6.12.1
+pkgrel=1
+pkgdesc="CachyOS Linux Kernel (GreatyISO edition)"
+arch=('x86_64')
+url="https://github.com/CachyOS/kernel"
+license=('GPL-2.0-only')
+depends=('coreutils' 'kmod' 'initramfs')
+makedepends=('bc' 'cpio' 'gettext' 'libelf' 'pahole' 'perl' 'python' 'tar' 'xz' 'git')
+options=('!strip')
+provides=('linux-cachyos' 'linux')
+conflicts=('linux')
+source=(
+    "linux-cachyos-${pkgver}.tar.gz::https://github.com/CachyOS/kernel/archive/refs/tags/v${pkgver}.tar.gz"
+    "config.x86_64"
+    "linux-cachyos.preset"
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+_kernelname=${pkgname#linux}
+_kernelname=${_kernelname:-cachyos}
+
+prepare() {
+    cd "${srcdir}/kernel-${pkgver}"
+
+    # Apply CachyOS patches if any
+    echo "Setting version..."
+    scripts/setlocalversion --save-scmversion
+    echo "-${pkgrel}" > localversion.10-pkgrel
+    echo "${_kernelname}" > localversion.20-pkgname
+
+    # Use GreatyISO config
+    cp "${srcdir}/config.x86_64" .config
+
+    # Prepare build
+    make olddefconfig
+    make -s kernelrelease > version
+}
+
+build() {
+    cd "${srcdir}/kernel-${pkgver}"
+    make -j$(nproc) all
+}
+
+_package() {
+    pkgdesc="The ${pkgname} kernel and modules"
+    depends=('coreutils' 'kmod' 'initramfs')
+    optdepends=('crda: to set the correct wireless channels of your country'
+                'linux-firmware: firmware images needed for some devices')
+
+    cd "${srcdir}/kernel-${pkgver}"
+    local kernver="$(<version)"
+    local modulesdir="${pkgdir}/usr/lib/modules/${kernver}"
+
+    echo "Installing boot image..."
+    install -Dm644 arch/x86/boot/bzImage "${pkgdir}/boot/vmlinuz-${pkgname}"
+
+    echo "Installing modules..."
+    make INSTALL_MOD_PATH="${pkgdir}/usr" INSTALL_MOD_STRIP=1 modules_install
+
+    # Remove build and source links
+    rm -f "${modulesdir}/build" "${modulesdir}/source"
+
+    # Install preset
+    install -Dm644 "${srcdir}/linux-cachyos.preset" "${pkgdir}/etc/mkinitcpio.d/linux-cachyos.preset"
+
+    # Install pacman hook for initramfs regeneration
+    install -Dm644 /dev/stdin "${pkgdir}/usr/share/libalpm/hooks/90-${pkgname}.hook" <<'HOOKEOF'
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = linux-cachyos
+
+[Action]
+Description = Updating linux-cachyos initcpios...
+When = PostTransaction
+Exec = /usr/bin/mkinitcpio -p linux-cachyos
+HOOKEOF
+}
+
+_package-headers() {
+    pkgdesc="Headers and scripts for building modules for ${pkgname} kernel"
+    depends=('linux-cachyos')
+
+    cd "${srcdir}/kernel-${pkgver}"
+    local kernver="$(<version)"
+    local builddir="${pkgdir}/usr/lib/modules/${kernver}/build"
+
+    echo "Installing build files..."
+    install -Dt "${builddir}" -m644 .config Makefile Module.symvers System.map version
+    install -Dt "${builddir}/kernel" -m644 kernel/Makefile
+    install -Dt "${builddir}/arch/x86" -m644 arch/x86/Makefile
+    cp -t "${builddir}" -a scripts
+
+    # Add xfs and shmem for aufs building
+    mkdir -p "${builddir}"/{fs/xfs,mm}
+
+    # Copy includes
+    for dir in $(find . -name "include" -type d); do
+        install -Dt "${builddir}/${dir}" -m644 "${dir}"/*.h
+    done
+
+    # Install Kconfig files
+    find . -name "Kconfig*" -exec install -Dt "${builddir}/{}" -m644 {} +
+
+    # Remove unneeded architectures
+    local arch
+    for arch in "${builddir}"/arch/*/; do
+        [[ ${arch} == */x86/ ]] && continue
+        echo "Removing $(basename ${arch})"
+        rm -rf "${arch}"
+    done
+
+    # Remove documentation
+    rm -rf "${builddir}/Documentation"
+
+    # Remove broken symlinks
+    find "${builddir}" -type l -xtype l -delete
+
+    # Remove loose objects
+    find "${builddir}" -type f -name '*.o' -delete
+
+    # Strip build tools
+    local tool
+    while read -r tool; do
+        strip -s "${builddir}/${tool}" 2>/dev/null || true
+    done < <(find "${builddir}" -type f -executable -name '*.pl' -o -name '*.sh')
+}
+
+pkgname=("${pkgname}" "${pkgname}-headers")
+for _p in "${pkgname[@]}"; do
+    eval "package_${_p}() {
+    $(declare -f "_package${_p#${pkgname}}")
+    _package${_p#${pkgname}}
+    }"
+done

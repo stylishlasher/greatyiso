@@ -1,0 +1,35 @@
+# GreatyISO Configuration Patch for Serpantinum
+# This patch modifies the default configurations to work with GreatyISO's
+# non-interactive installer and pre-configured settings.
+
+diff --git a/src/scripts/i18n.sh b/src/scripts/i18n.sh
+index xxxxxxx..yyyyyyy 100644
+--- a/src/scripts/i18n.sh
++++ b/src/scripts/i18n.sh
+@@ -1,3 +1,5 @@
++# GreatyISO: Minimal i18n for non-interactive install
++# Copyright (C) 2026 Illia Miroshnichenko
+ # Serpantinum i18n module
+ 
+ load_i18n() {
+diff --git a/install/modules/deps.sh b/install/modules/deps.sh
+index xxxxxxx..yyyyyyy 100644
+--- a/install/modules/deps.sh
++++ b/install/modules/deps.sh
+@@ -1,3 +1,5 @@
++# GreatyISO: Dependencies handled by pacman/PKGBUILD
++# Copyright (C) 2026 Illia Miroshnichenko
+ # Serpantinum dependencies module
+ 
+ install_dependencies() {
+diff --git a/install/modules/ui.sh b/install/modules/ui.sh
+index xxxxxxx..yyyyyyy 100644
+--- a/install/modules/ui.sh
++++ b/install/modules/ui.sh
+@@ -1,3 +1,5 @@
++# GreatyISO: UI module disabled for non-interactive install
++# Copyright (C) 2026 Illia Miroshnichenko
+ # Serpantinum UI module
+ 
+ run_installer_ui() {
+EOF

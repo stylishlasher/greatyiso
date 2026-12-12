@@ -1,0 +1,25 @@
+# GreatyISO Environment Variables
+# Copyright (C) 2026 Illia Miroshnichenko
+# Licensed under GNU AGPL-3.0-or-later
+
+EDITOR=nvim
+VISUAL=nvim
+PAGER=less
+BROWSER=firefox
+TERMINAL=foot
+
+# GTK/Qt
+GTK_THEME=Adwaita:dark
+QT_QPA_PLATFORMTHEME=qt5ct
+QT_QPA_PLATFORM=wayland
+SDL_VIDEODRIVER=wayland
+MOZ_ENABLE_WAYLAND=1
+_JAVA_AWT_WM_NONREPARENTING=1
+
+# Wayland
+XDG_CURRENT_DESKTOP=KDE
+XDG_SESSION_DESKTOP=KDE
+XDG_SESSION_TYPE=wayland
+
+# Paths
+PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"

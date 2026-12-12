@@ -1,0 +1,28 @@
+## GreatyISO sudoers file
+## Copyright (C) 2026 Illia Miroshnichenko
+## Licensed under GNU AGPL-3.0-or-later
+
+Defaults env_reset
+Defaults timestamp_timeout=15
+Defaults pwfeedback
+Defaults insults
+Defaults logfile="/var/log/sudo.log"
+Defaults log_input, log_output
+Defaults !lecture
+Defaults !authenticate
+Defaults !env_reset
+
+root ALL=(ALL:ALL) ALL
+
+# Allow members of group wheel to execute any command
+%wheel ALL=(ALL:ALL) ALL
+
+# Same thing without a password
+# %wheel ALL=(ALL:ALL) NOPASSWD: ALL
+
+# Allow members of group sudo to execute any command
+%sudo ALL=(ALL:ALL) ALL
+
+# Read drop-in files from /etc/sudoers.d
+# (the '#' here does not indicate a comment)
+#includedir /etc/sudoers.d

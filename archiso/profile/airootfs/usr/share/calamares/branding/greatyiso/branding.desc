@@ -1,0 +1,21 @@
+# GreatyISO Calamares Branding
+# Configuration for the GreatyISO installer branding
+
+componentName: "GreatyISO Installer"
+version: "2026.12"
+shortVersion: "2026.12"
+windowIcon: "greatyiso-icon.png"
+windowTitle: "GreatyISO - Arch-based Linux Distribution Installer"
+productName: "GreatyISO"
+productVersion: "2026.12"
+productIcon: "greatyiso-icon.png"
+license: "GNU AGPL-3.0-or-later"
+licenseFile: "LICENSE"
+stylesheet: "stylesheet.qss"
+welcomeImage: "welcome.png"
+sidebarImage: "sidebar.png"
+backgroundImage: "background.png"
+watermarkImage: "watermark.png"
+squishy: false
+showLanguageSelector: true
+showKeyboardLayoutSelector: true
