@@ -134,6 +134,81 @@ def run():
     return None
 
 
+def _copy_file(src, dst):
+    import shutil
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
+        while True:
+            chunk = fsrc.read(1024 * 1024)
+            if not chunk:
+                break
+            fdst.write(chunk)
+    shutil.copymode(src, dst)
+
+
+def ensure_kernel_files(config):
+    """Ensure selected kernels have vmlinuz/initramfs files in target /boot.
+
+    Archiso airootfs.sfs may not contain /boot/vmlinuz-linux; copy from the live
+    boot medium when needed, then regenerate initramfs in target.
+    """
+    root = _target_root()
+    kernels = config.get("kernels", ["linux"]) or ["linux"]
+    if not isinstance(kernels, list):
+        kernels = ["linux"]
+    kernels = [k for k in kernels if isinstance(k, str) and k]
+    if "linux" not in kernels:
+        kernels.insert(0, "linux")  # ensure base kernel present for bootloader config
+
+    boot_src_dir = "/run/archiso/bootmnt/arch/boot/x86_64"
+    copied_any = False
+
+    for kernel in kernels:
+        kernel_path = os.path.join(root, "boot", f"vmlinuz-{kernel}")
+        if os.path.exists(kernel_path):
+            libcalamares.utils.debug("Kernel file exists in target: {}".format(kernel_path))
+            continue
+
+        # If pacman says installed but file missing, try reinstalling package first.
+        if _target_pkg_installed(kernel):
+            libcalamares.utils.warning("Kernel package installed but {} missing; trying reinstall".format(kernel_path))
+            try:
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", kernel])
+            except Exception as e:
+                libcalamares.utils.warning("Reinstall of {} failed (continuing): {}".format(kernel, e))
+
+        if os.path.exists(kernel_path):
+            copied_any = True
+            continue
+
+        # Fallback: copy kernel image from live boot medium (available for live boot kernels)
+        src = os.path.join(boot_src_dir, f"vmlinuz-{kernel}")
+        if os.path.exists(src):
+            try:
+                _copy_file(src, kernel_path)
+                copied_any = True
+                libcalamares.utils.debug("Copied kernel from live medium: {} -> {}".format(src, kernel_path))
+            except Exception as e:
+                libcalamares.utils.warning("Failed to copy {} to {}: {}".format(src, kernel_path, e))
+        else:
+            libcalamares.utils.warning("Kernel image not found for {} ({} and live medium missing)".format(kernel, kernel_path))
+
+    # Ensure initramfs images exist for linux at least (bootloader.conf points to linux)
+    linux_vmlinuz = os.path.join(root, "boot", "vmlinuz-linux")
+    linux_initramfs = os.path.join(root, "boot", "initramfs-linux.img")
+    linux_fallback = os.path.join(root, "boot", "initramfs-linux-fallback.img")
+    need_mkinitcpio = copied_any or (os.path.exists(linux_vmlinuz) and (not os.path.exists(linux_initramfs) or not os.path.exists(linux_fallback)))
+    if need_mkinitcpio:
+        libcalamares.utils.debug("Regenerating initramfs after kernel copy/check")
+        regenerate_initramfs()
+
+    # Final check/warning
+    if not os.path.exists(linux_vmlinuz):
+        libcalamares.utils.warning("CRITICAL: /boot/vmlinuz-linux is missing in target after kernel handling")
+    if not os.path.exists(linux_initramfs):
+        libcalamares.utils.warning("CRITICAL: /boot/initramfs-linux.img is missing in target after kernel handling")
+
+
 def apply_kernels(config):
     """Install selected kernels and set default in GRUB"""
     kernels = config.get("kernels", ["linux"]) or ["linux"]
@@ -143,8 +218,12 @@ def apply_kernels(config):
     for kernel in kernels:
         if not isinstance(kernel, str) or not kernel:
             continue
-        if _target_pkg_installed(kernel):
+        target_kernel_path = _tp("boot", f"vmlinuz-{kernel}")
+        if _target_pkg_installed(kernel) and os.path.exists(target_kernel_path):
             libcalamares.utils.debug("Kernel already installed, skipping: {}".format(kernel))
+            continue
+        if _target_pkg_installed(kernel) and not os.path.exists(target_kernel_path):
+            libcalamares.utils.warning("Kernel package {} installed but {} missing; will ensure/copy file".format(kernel, target_kernel_path))
             continue
         libcalamares.utils.debug("Installing kernel: {}".format(kernel))
         try:
@@ -152,6 +231,12 @@ def apply_kernels(config):
         except Exception as e:
             # Optional kernels (e.g. linux-cachyos) may be unavailable offline; do not fail install
             libcalamares.utils.warning("Failed to install kernel {} (continuing): {}".format(kernel, e))
+
+    # Ensure kernel files/initramfs exist even when package was "already installed"
+    try:
+        ensure_kernel_files(config)
+    except Exception as e:
+        libcalamares.utils.warning("ensure_kernel_files failed (continuing): {}".format(e))
 
     # Set default kernel in GRUB
     grub_default = _tp("etc/default/grub")
@@ -503,6 +588,15 @@ def regenerate_initramfs():
         libcalamares.utils.warning("mkinitcpio -P failed: {}".format(e))
 
 
+def _grub_cfg_has_menuentry(path):
+    try:
+        with open(path, "r", errors="ignore") as f:
+            data = f.read()
+        return "menuentry " in data
+    except Exception:
+        return False
+
+
 def install_bootloader():
     """Install GRUB for BIOS/UEFI and regenerate grub.cfg."""
     root = _target_root()
@@ -512,6 +606,25 @@ def install_bootloader():
 
     # Ensure grub config reflects latest kernel params/defaults
     try:
+        # Ensure required boot files exist before grub-mkconfig
+        vmlinuz = os.path.join(root, "boot/vmlinuz-linux")
+        initramfs = os.path.join(root, "boot/initramfs-linux.img")
+        if not os.path.exists(vmlinuz) or not os.path.exists(initramfs):
+            libcalamares.utils.warning("Boot files missing before grub install (vmlinuz={}, initramfs={}); attempting mkinitcpio -P".format(os.path.exists(vmlinuz), os.path.exists(initramfs)))
+            try:
+                regenerate_initramfs()
+            except Exception as e:
+                libcalamares.utils.warning("mkinitcpio retry failed: {}".format(e))
+
+        os.makedirs(os.path.join(root, "boot/grub"), exist_ok=True)
+
+        # Generate grub.cfg BEFORE grub-install so BIOS systems still get a config
+        rc, out, err = _run_target(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+        if rc != 0:
+            libcalamares.utils.warning("Pre-install grub-mkconfig failed: {} {}".format(out, err))
+        else:
+            libcalamares.utils.debug("Pre-install grub-mkconfig completed")
+
         # UEFI install when booted in UEFI mode
         if os.path.exists("/sys/firmware/efi"):
             os.makedirs(os.path.join(root, "boot/efi"), exist_ok=True)
@@ -530,38 +643,44 @@ def install_bootloader():
             rc, source, err = _run_target(["findmnt", "-n", "-o", "SOURCE", "/"])
             if rc != 0 or not source:
                 libcalamares.utils.warning("Could not determine root source for BIOS grub-install: {} {}".format(source, err))
-                return
-            # resolve /dev/* path inside target context; lsblk PKNAME works on device name
-            dev = source
-            if dev.startswith("/dev/"):
-                dev_name = os.path.basename(dev)
             else:
-                dev_name = dev
-            # Use lsblk in target? better host lsblk with /dev path from target may differ; try host first
-            parent = ""
-            try:
-                proc = subprocess.run(["lsblk", "-no", "PKNAME", source], capture_output=True, text=True)
-                if proc.returncode == 0:
-                    parent = (proc.stdout or "").strip().splitlines()[0].strip()
-            except Exception:
+                # resolve /dev/* path inside target context; lsblk PKNAME works on device name
+                dev = source
+                if dev.startswith("/dev/"):
+                    dev_name = os.path.basename(dev)
+                else:
+                    dev_name = dev
+                # Use host lsblk with target source path
                 parent = ""
-            if not parent:
-                # Fallback: strip partition suffix (vda2->vda, sda2->sda, nvme0n1p2->nvme0n1)
-                import re
-                m = re.match(r"(.+?)(p?\d+)$", dev_name)
-                parent = m.group(1) if m else dev_name
-            disk = "/dev/" + parent
-            rc, out, err = _run_target(["grub-install", "--target=i386-pc", "--recheck", disk])
-            if rc != 0:
-                libcalamares.utils.warning("BIOS grub-install failed ({}): {} {}".format(disk, out, err))
-            else:
-                libcalamares.utils.debug("BIOS grub-install completed on {}".format(disk))
+                try:
+                    proc = subprocess.run(["lsblk", "-no", "PKNAME", source], capture_output=True, text=True)
+                    if proc.returncode == 0 and (proc.stdout or "").strip():
+                        parent = (proc.stdout or "").strip().splitlines()[0].strip()
+                except Exception:
+                    parent = ""
+                if not parent:
+                    # Fallback: strip partition suffix (vda2->vda, sda2->sda, nvme0n1p2->nvme0n1)
+                    import re
+                    m = re.match(r"(.+?)(p?\d+)$", dev_name)
+                    parent = m.group(1) if m else dev_name
+                disk = "/dev/" + parent
+                rc, out, err = _run_target(["grub-install", "--target=i386-pc", "--recheck", disk])
+                if rc != 0:
+                    libcalamares.utils.warning("BIOS grub-install failed ({}): {} {}".format(disk, out, err))
+                else:
+                    libcalamares.utils.debug("BIOS grub-install completed on {}".format(disk))
 
-        # Regenerate grub config in all cases
+        # Regenerate grub config AFTER grub-install as well
         rc, out, err = _run_target(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
         if rc != 0:
-            libcalamares.utils.warning("grub-mkconfig failed: {} {}".format(out, err))
+            libcalamares.utils.warning("Post-install grub-mkconfig failed: {} {}".format(out, err))
         else:
-            libcalamares.utils.debug("grub-mkconfig completed")
+            libcalamares.utils.debug("Post-install grub-mkconfig completed")
+
+        grub_cfg = os.path.join(root, "boot/grub/grub.cfg")
+        if _grub_cfg_has_menuentry(grub_cfg):
+            libcalamares.utils.debug("grub.cfg contains menuentry entries")
+        else:
+            libcalamares.utils.warning("grub.cfg missing menuentry entries: {}".format(grub_cfg))
     except Exception as e:
         libcalamares.utils.warning("Bootloader install failed: {}".format(e))
