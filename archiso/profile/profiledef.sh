@@ -12,11 +12,14 @@ iso_application="GreatyISO Live/Rescue CD"
 # Architecture
 arch="x86_64"
 
+# Installation directory (used by mkarchiso for kernel/initramfs paths)
+install_dir="arch"
+
 # ISO version
 iso_version="$(date +%Y.%m.%d)"
 
-# Boot modes
-bootmodes=('bios.syslinux.mbr' 'bios.syslinux.eltorito' 'uefi-x64.systemd-boot.esp' 'uefi-x64.systemd-boot.eltorito')
+# Boot modes (using modern boot mode names from releng)
+bootmodes=('bios.syslinux' 'uefi.systemd-boot')
 
 # Packages are defined in packages.x86_64 file
 # AUR packages (built separately and added to local repo)

@@ -8,11 +8,7 @@ base
 linux
 linux-firmware
 linux-headers
-linux-cachyos
-linux-lts
-linux-lts-headers
-linux-zen
-linux-zen-headers
+mkinitcpio-archiso
 systemd
 systemd-sysvcompat
 

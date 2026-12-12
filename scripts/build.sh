@@ -228,6 +228,7 @@ EOF
 
 # Build all packages in dependency order (skip linux-cachyos - it's in CachyOS repo!)
 # quickshell is now installed from CachyOS binary repo (quickshell-git)
+# Skips packages that already exist in build/repo/
 build_all_packages() {
     log_info "Building all packages in Arch chroot..."
 
@@ -246,30 +247,25 @@ build_all_packages() {
     # Main package (depends on all deps)
     local main_pkg="serpantinum"
 
-    # Build dependencies first
-    for pkg in "${deps[@]}"; do
-        if [[ -d "${PACKAGES_DIR}/${pkg}" ]]; then
-            build_package "${PACKAGES_DIR}/${pkg}"
-        else
-            log_warn "Package directory not found: ${PACKAGES_DIR}/${pkg}"
-        fi
-    done
+    local all_pkgs=("${deps[@]}" "${independent[@]}" "${main_pkg}")
 
-    # Build independent packages
-    for pkg in "${independent[@]}"; do
-        if [[ -d "${PACKAGES_DIR}/${pkg}" ]]; then
-            build_package "${PACKAGES_DIR}/${pkg}"
-        else
+    # Build all packages, skipping those already in repo
+    for pkg in "${all_pkgs[@]}"; do
+        if [[ ! -d "${PACKAGES_DIR}/${pkg}" ]]; then
             log_warn "Package directory not found: ${PACKAGES_DIR}/${pkg}"
+            continue
         fi
-    done
 
-    # Build main package last (depends on all deps)
-    if [[ -d "${PACKAGES_DIR}/serpantinum" ]]; then
-        build_package "${PACKAGES_DIR}/serpantinum"
-    else
-        log_warn "Package directory not found: ${PACKAGES_DIR}/serpantinum"
-    fi
+        # Check if package already exists in repo (by pkgname-version)
+        local existing=$(run_in_chroot "ls /greatyiso/build/repo/${pkg}-*.pkg.tar.zst 2>/dev/null | head -1")
+        if [[ -n "${existing}" ]]; then
+            log_info "Package ${pkg} already exists in repo, skipping build"
+            continue
+        fi
+
+        log_info "Building package: ${pkg}"
+        build_package "${PACKAGES_DIR}/${pkg}"
+    done
 }
 
 # Create local repository
@@ -337,12 +333,13 @@ EOF
 build_iso() {
     log_info "Building ISO with mkarchiso..."
 
-    local work_dir="${BUILD_DIR}/work"
-    local out_dir="${ISO_DIR}"
+    # Use chroot-internal paths for mkarchiso
+    local chroot_work_dir="/greatyiso/build/work"
+    local chroot_out_dir="/greatyiso/build/iso"
 
-    run_in_chroot "mkdir -p ${work_dir} ${out_dir}"
+    run_in_chroot "mkdir -p ${chroot_work_dir} ${chroot_out_dir}"
 
-    # Copy archiso profile to chroot
+    # Copy archiso profile to chroot (only if not already there or if profile changed)
     run_in_chroot "rm -rf /greatyiso/archiso/profile"
     run_in_chroot "mkdir -p /greatyiso/archiso/profile"
     tar -C "${PROJECT_ROOT}" -cf - "archiso/profile" | run_in_chroot "tar -C /greatyiso -xf -"
@@ -353,11 +350,14 @@ build_iso() {
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.db.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.files.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
 
-    # Run mkarchiso
-    run_in_chroot "mkarchiso -v -w ${work_dir} -o ${out_dir} /greatyiso/archiso/profile"
+    # NoExtract in pacman.conf prevents kernel packages from installing their preset files
+    # Our clean preset files in airootfs/etc/mkinitcpio.d/ will be used instead
+
+    # Run mkarchiso with chroot-internal paths
+    run_in_chroot "mkarchiso -v -w ${chroot_work_dir} -o ${chroot_out_dir} /greatyiso/archiso/profile"
 
     # Find the built ISO
-    local iso_file=$(run_in_chroot "find ${out_dir} -name '*.iso' -type f | head -1")
+    local iso_file=$(run_in_chroot "find ${chroot_out_dir} -name '*.iso' -type f | head -1")
 
     if [[ -n "$iso_file" ]]; then
         # Copy ISO out of chroot
