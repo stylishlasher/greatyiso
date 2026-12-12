@@ -3,6 +3,7 @@
 name: "finished"
 version: 1
 description: "Installation complete"
+type: "viewmodule"
 dependencies:
     - "install"
 priority: 160

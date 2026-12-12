@@ -4,6 +4,7 @@
 name: "partition"
 version: 1
 description: "Disk partitioning with ext4/btrfs, swap calculation, and btrfs subvolumes"
+type: "viewmodule"
 dependencies:
     - "hardwarecheck"
 priority: 20

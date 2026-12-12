@@ -4,6 +4,7 @@
 name: "bootloader"
 version: 1
 description: "GRUB bootloader installation and configuration"
+type: "viewmodule"
 dependencies:
     - "partition"
 priority: 30

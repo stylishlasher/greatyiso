@@ -3,6 +3,7 @@
 name: "monitor"
 version: 1
 description: "Configure monitor refresh rate for selected DE/WM"
+type: "viewmodule"
 dependencies:
     - "cursor"
 priority: 90

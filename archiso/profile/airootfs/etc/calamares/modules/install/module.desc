@@ -3,6 +3,7 @@
 name: "install"
 version: 1
 description: "Installation process"
+type: "job"
 dependencies:
     - "summary"
 priority: 150

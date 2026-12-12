@@ -3,6 +3,7 @@
 name: "firewall"
 version: 1
 description: "Select and configure firewall (ufw or firewalld)"
+type: "viewmodule"
 dependencies:
     - "shell"
 priority: 110

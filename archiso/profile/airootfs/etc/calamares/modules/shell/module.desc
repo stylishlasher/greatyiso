@@ -3,6 +3,7 @@
 name: "shell"
 version: 1
 description: "Select default shell with plugins, prompt configuration and Fastfetch logo"
+type: "viewmodule"
 dependencies:
     - "monitor"
 priority: 100

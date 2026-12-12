@@ -2,20 +2,50 @@
 # Configuration for the GreatyISO installer branding
 
 componentName: greatyiso
-version: "2026.12"
-shortVersion: "2026.12"
-windowIcon: "greatyiso-icon.png"
-windowTitle: "GreatyISO - Arch-based Linux Distribution Installer"
-productName: "GreatyISO"
-productVersion: "2026.12"
-productIcon: "greatyiso-icon.png"
-license: "GNU AGPL-3.0-or-later"
-licenseFile: "LICENSE"
-stylesheet: "stylesheet.qss"
-welcomeImage: "welcome.png"
-sidebarImage: "sidebar.png"
-backgroundImage: "background.png"
-watermarkImage: "watermark.png"
-squishy: false
-showLanguageSelector: true
-showKeyboardLayoutSelector: true
+
+### WELCOME / OVERALL WORDING
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+
+### WINDOW CONFIGURATION
+windowExpanding: normal
+windowSize: "1000px,700px"
+windowPlacement: center
+
+### PANELS CONFIGURATION
+sidebar: widget
+navigation: widget
+
+### STRINGS, IMAGES AND COLORS
+strings:
+    productName: "GreatyISO"
+    shortProductName: "GreatyISO"
+    version: "2026.12"
+    shortVersion: "2026.12"
+    versionedName: "GreatyISO 2026.12"
+    shortVersionedName: "GreatyISO 2026.12"
+    bootloaderEntryName: "GreatyISO"
+    productUrl: "https://github.com/stylishlasher/greatyiso"
+    supportUrl: "https://github.com/stylishlasher/greatyiso/issues"
+    knownIssuesUrl: "https://github.com/stylishlasher/greatyiso/issues"
+    releaseNotesUrl: "https://github.com/stylishlasher/greatyiso/releases"
+    donateUrl: "https://github.com/sponsors/stylishlasher"
+
+images:
+    productIcon: "greatyiso-icon.svg"
+    productLogo: "greatyiso-icon.svg"
+    productWelcome: "welcome.svg"
+
+style:
+    SidebarBackground: "#1e1e2e"
+    SidebarText: "#cdd6f4"
+    SidebarTextCurrent: "#1e1e2e"
+    SidebarBackgroundCurrent: "#89b4fa"
+
+### SLIDESHOW
+slideshow: "show.qml"
+slideshowAPI: 2
+
+### UPLOAD SERVER
+uploadServer:
+    type: "none"

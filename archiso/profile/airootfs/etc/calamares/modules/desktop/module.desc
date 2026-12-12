@@ -3,6 +3,7 @@
 name: "desktop"
 version: 1
 description: "Select desktop environment or window manager"
+type: "viewmodule"
 dependencies:
     - "nvidia"
 priority: 60
