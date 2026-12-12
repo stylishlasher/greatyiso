@@ -384,7 +384,7 @@ class CursorPage(QWizardPage):
         cursor_id = self.group.checkedId()
         if cursor_id >= 0:
             cursor = self.group.button(cursor_id).property("cursor_id")
-            self.wizard().setProperty("cursor", cursor)
+            self.wizard().setProperty("cursor_theme", cursor)
         return True
 
 
@@ -601,7 +601,7 @@ class SummaryPage(QWizardPage):
         default_kernel = w.property("default_kernel") or "linux"
         nvidia = w.property("nvidia_driver")
         terminal = w.property("terminal") or "foot"
-        cursor = w.property("cursor") or "Bibata-Modern-Ice"
+        cursor = w.property("cursor_theme") or w.property("cursor") or "Bibata-Modern-Ice"
         refresh = w.property("refresh_rate") or "max"
         shell = w.property("shell") or "bash"
         logo = w.property("fastfetch_logo") or "arch"
@@ -665,7 +665,7 @@ class InstallPage(QWizardPage):
             "default_kernel": w.property("default_kernel") or "linux",
             "nvidia_driver": w.property("nvidia_driver"),
             "terminal": w.property("terminal") or "foot",
-            "cursor": w.property("cursor") or "Bibata-Modern-Ice",
+            "cursor_theme": w.property("cursor_theme") or w.property("cursor") or "Bibata-Modern-Ice",
             "refresh_rate": w.property("refresh_rate") or "max",
             "shell": w.property("shell") or "bash",
             "fastfetch_logo": w.property("fastfetch_logo") or "arch",
@@ -678,7 +678,7 @@ class InstallPage(QWizardPage):
         config_path = "/tmp/greatyiso-config.json"
         try:
             with open(config_path, "w") as f:
-                json.dump(config, f, indent=2)
+                json.dump(config, f, indent=2, default=str)
             os.chmod(config_path, 0o644)
         except Exception as e:
             self.info.setText(f"Failed to save config: {e}")

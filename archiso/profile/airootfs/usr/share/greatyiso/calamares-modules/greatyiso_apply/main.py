@@ -195,8 +195,97 @@ def apply_terminal(config):
 
 def apply_cursor(config):
     """Set Bibata cursor theme"""
-    cursor = config.get("cursor", "Bibata-Modern-Ice")
-    # Cursor is applied via user config
+    cursor = config.get("cursor_theme", config.get("cursor", "Bibata-Modern-Ice"))
+    if not isinstance(cursor, str) or not cursor:
+        cursor = "Bibata-Modern-Ice"
+
+    root = ""
+    try:
+        root = libcalamares.globalstorage.value("rootMountPoint") or ""
+    except Exception:
+        root = ""
+
+    def p(*parts):
+        return os.path.join(root, *parts)
+
+    # System default cursor (XDG icon default)
+    default_dir = p("usr/share/icons/default")
+    os.makedirs(default_dir, exist_ok=True)
+    with open(os.path.join(default_dir, "index.theme"), "w") as f:
+        f.write("[Icon Theme]\nInherits={}\n".format(cursor))
+
+    # System-wide environment
+    env_path = p("etc/environment")
+    env_lines = []
+    if os.path.exists(env_path):
+        with open(env_path, "r") as f:
+            env_lines = f.read().splitlines()
+    def set_env(key, value):
+        nonlocal env_lines
+        found = False
+        for i, line in enumerate(env_lines):
+            if line.startswith(key + "="):
+                env_lines[i] = '{}="{}"'.format(key, value)
+                found = True
+                break
+        if not found:
+            env_lines.append('{}="{}"'.format(key, value))
+    set_env("XCURSOR_THEME", cursor)
+    set_env("XCURSOR_SIZE", "24")
+    os.makedirs(os.path.dirname(env_path), exist_ok=True)
+    with open(env_path, "w") as f:
+        f.write("\n".join(env_lines).rstrip() + "\n")
+
+    # Apply to user configs (skel + existing home dirs in target)
+    home_roots = [p("etc/skel"), p("root")]
+    home_base = p("home")
+    if os.path.isdir(home_base):
+        for name in os.listdir(home_base):
+            home_roots.append(os.path.join(home_base, name))
+
+    for home in home_roots:
+        if not os.path.isdir(home):
+            continue
+        # ~/.icons/default/index.theme
+        icons_default = os.path.join(home, ".icons/default")
+        os.makedirs(icons_default, exist_ok=True)
+        with open(os.path.join(icons_default, "index.theme"), "w") as f:
+            f.write("[Icon Theme]\nInherits={}\n".format(cursor))
+
+        # GTK3/GTK4 settings
+        for gtk_ver in ("gtk-3.0", "gtk-4.0"):
+            gtk_dir = os.path.join(home, ".config", gtk_ver)
+            os.makedirs(gtk_dir, exist_ok=True)
+            settings_path = os.path.join(gtk_dir, "settings.ini")
+            content = ""
+            if os.path.exists(settings_path):
+                with open(settings_path, "r") as f:
+                    content = f.read()
+            if "[Settings]" not in content:
+                content = "[Settings]\n" + content
+            lines = content.splitlines()
+            # replace or add cursor keys
+            def upsert(key, value):
+                nonlocal lines
+                found = False
+                for i, line in enumerate(lines):
+                    if line.startswith(key + "="):
+                        lines[i] = "{}={}".format(key, value)
+                        found = True
+                        break
+                if not found:
+                    # insert after [Settings]
+                    for i, line in enumerate(lines):
+                        if line.strip() == "[Settings]":
+                            lines.insert(i+1, "{}={}".format(key, value))
+                            return
+                    lines.append("{}={}".format(key, value))
+            upsert("gtk-cursor-theme-name", cursor)
+            upsert("gtk-cursor-theme-size", "24")
+            with open(settings_path, "w") as f:
+                f.write("\n".join(lines).rstrip() + "\n")
+
+    libcalamares.utils.debug("Applied cursor theme: {}".format(cursor))
 
 
 def apply_refresh_rate(config):
