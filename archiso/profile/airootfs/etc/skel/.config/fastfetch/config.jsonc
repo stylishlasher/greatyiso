@@ -27,12 +27,9 @@
     ],
     "display": {
         "separator": "  ",
-        "key": {
-            "color": "blue",
-            "width": 12
-        },
-        "value": {
-            "color": "white"
+        "color": {
+            "keys": "blue",
+            "output": "white"
         }
     },
     "colors": {
