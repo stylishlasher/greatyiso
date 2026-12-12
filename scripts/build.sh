@@ -22,7 +22,8 @@ BUILD_DIR="${PROJECT_ROOT}/build"
 REPO_DIR="${BUILD_DIR}/repo"
 ISO_DIR="${BUILD_DIR}/iso"
 ARCHISO_PROFILE="${PROJECT_ROOT}/archiso/profile"
-BOOTSTRAP_DIR="${BUILD_DIR}/arch-bootstrap"
+# Bootstrap cache outside build dir - persists across clean_build()
+BOOTSTRAP_DIR="/var/cache/greatyiso-bootstrap"
 
 # Configuration
 REPO_NAME="greatyiso"
@@ -52,7 +53,28 @@ in_arch_chroot() {
 }
 
 # Setup Arch bootstrap environment - simple and standard using arch-chroot
+# Uses cached bootstrap at /var/cache/greatyiso-bootstrap to avoid re-download on each run
 setup_arch_bootstrap() {
+    local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
+    local MARKER_FILE="${BOOTSTRAP_DIR}/.ready"
+
+    # Check if bootstrap is already fully set up
+    if [[ -f "${MARKER_FILE}" && -d "${ROOT_DIR}" ]]; then
+        log_info "Found cached Arch bootstrap at ${BOOTSTRAP_DIR}"
+        # Just ensure bind mount is active
+        if ! mountpoint -q "$ROOT_DIR" 2>/dev/null; then
+            log_info "Re-applying bind mount for arch-chroot..."
+            mount --bind "$ROOT_DIR" "$ROOT_DIR"
+        fi
+        # Verify pacman works
+        if "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -Q base &>/dev/null; then
+            log_success "Using cached bootstrap (marker: ${MARKER_FILE})"
+            return 0
+        else
+            log_warn "Cached bootstrap appears corrupted, re-initializing..."
+        fi
+    fi
+
     log_info "Setting up Arch Linux bootstrap environment..."
 
     mkdir -p "${BOOTSTRAP_DIR}"
@@ -87,8 +109,6 @@ setup_arch_bootstrap() {
         tar -xpf "archlinux-bootstrap-x86_64.tar.zst"
     fi
 
-    local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
-
     # CRITICAL: bind-mount the root dir to itself so arch-chroot sees it as a mountpoint
     log_info "Setting up bind mount for arch-chroot..."
     mount --bind "$ROOT_DIR" "$ROOT_DIR"
@@ -104,19 +124,6 @@ Server = https://mirror.rackspace.com/archlinux/\$repo/os/\$arch
 Server = https://mirrors.edge.kernel.org/archlinux/\$repo/os/\$arch
 EOF
 
-    # Add CachyOS binary repository for linux-cachyos (avoids kernel compilation!)
-    log_info "Adding CachyOS binary repository for linux-cachyos..."
-    cat > "$ROOT_DIR/etc/pacman.d/cachyos-mirrorlist" <<EOF
-Server = https://mirror.cachyos.org/repo/\$arch/\$repo
-EOF
-
-    cat >> "$ROOT_DIR/etc/pacman.conf" <<EOF
-
-[cachyos]
-Include = /etc/pacman.d/cachyos-mirrorlist
-SigLevel = Required DatabaseOptional
-EOF
-
     # Copy resolv.conf for network access in chroot
     cp /etc/resolv.conf "$ROOT_DIR/etc/resolv.conf"
 
@@ -125,6 +132,15 @@ EOF
     "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --init
     "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --populate archlinux
 
+    # Update bootstrap and install build dependencies FIRST (WITHOUT CachyOS repo)
+    log_info "Updating bootstrap packages and installing build dependencies..."
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -Syu --noconfirm base-devel git archiso pyside6 python-pyqt6 qt6-base
+
+    # Import CachyOS signing key BEFORE adding repo
+    log_info "Importing CachyOS signing key..."
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --lsign-key F3B607488DB35A47
+
     # Add CachyOS binary repository for linux-cachyos (avoids kernel compilation!)
     log_info "Adding CachyOS binary repository for linux-cachyos..."
     cat > "$ROOT_DIR/etc/pacman.d/cachyos-mirrorlist" <<EOF
@@ -138,20 +154,13 @@ Include = /etc/pacman.d/cachyos-mirrorlist
 SigLevel = Required DatabaseOptional
 EOF
 
-    # Import CachyOS signing key
-    log_info "Importing CachyOS signing key..."
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --lsign-key F3B607488DB35A47
+    # Update to include CachyOS repo
+    log_info "Updating to include CachyOS repo..."
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -Sy --noconfirm
 
-    # Update bootstrap
-    log_info "Updating bootstrap packages..."
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -Syu --noconfirm
-
-    # Install build dependencies
-    log_info "Installing build dependencies..."
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -S --noconfirm base-devel git archiso python-pyside6 python-pyqt6 qt6-base
-
-    log_success "Arch bootstrap ready at ${BOOTSTRAP_DIR}/root.x86_64"
+    # Create marker file to indicate bootstrap is ready
+    touch "${MARKER_FILE}"
+    log_success "Arch bootstrap ready at ${BOOTSTRAP_DIR}/root.x86_64 (cached for future runs)"
 }
 
 # Cleanup bootstrap on exit
@@ -174,6 +183,18 @@ build_package() {
 
     log_info "Building package: $pkg_name"
 
+    # Ensure repo directory exists in chroot
+    run_in_chroot "mkdir -p /greatyiso/build/repo"
+
+    # Add local repo to chroot pacman.conf if not already present
+    run_in_chroot "grep -q '^\[greatyiso\]' /etc/pacman.conf || cat >> /etc/pacman.conf <<'EOF'
+
+[greatyiso]
+SigLevel = Optional TrustAll
+Server = file:///greatyiso/build/repo
+EOF
+"
+
     # Copy package directory to chroot
     local chroot_pkg_dir="/greatyiso/packages/${pkg_name}"
     run_in_chroot "mkdir -p ${chroot_pkg_dir}"
@@ -184,10 +205,15 @@ build_package() {
     run_in_chroot "mkdir -p ${chroot_pkg_dir}"
     tar -C "${PACKAGES_DIR}" -cf - "${pkg_name}" | run_in_chroot "tar -C /greatyiso/packages -xf -"
 
-    # Build package in chroot
-    run_in_chroot "cd ${chroot_pkg_dir} && makepkg -s --noconfirm --skippgpcheck"
+    # Create build user in chroot for makepkg (cannot run as root)
+    run_in_chroot "id -u builduser >/dev/null 2>&1 || useradd -m -G wheel -s /bin/bash builduser"
+    run_in_chroot "echo 'builduser ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builduser"
+    run_in_chroot "chown -R builduser:builduser ${chroot_pkg_dir}"
 
-    # Copy built packages to repo
+    # Build package in chroot as builduser
+    run_in_chroot "cd ${chroot_pkg_dir} && sudo -u builduser makepkg -s --noconfirm --skippgpcheck"
+
+    # Copy built packages to repo and refresh local repo DB
     local built_pkgs=$(run_in_chroot "ls ${chroot_pkg_dir}/*.pkg.tar.zst 2>/dev/null || true")
     for pkg in ${built_pkgs}; do
         if [[ -n "$pkg" ]]; then
@@ -195,29 +221,55 @@ build_package() {
             log_success "Copied $(basename ${pkg}) to repository"
         fi
     done
+    # Refresh local repo DB inside chroot so subsequent builds see new packages
+    run_in_chroot "cd /greatyiso/build/repo && repo-add ${REPO_NAME}.db.tar.gz *.pkg.tar.zst"
+    run_in_chroot "pacman -Sy --noconfirm"
 }
 
-# Build all packages (skip linux-cachyos - it's in CachyOS repo!)
+# Build all packages in dependency order (skip linux-cachyos - it's in CachyOS repo!)
+# quickshell is now installed from CachyOS binary repo (quickshell-git)
 build_all_packages() {
     log_info "Building all packages in Arch chroot..."
 
-    local packages=(
-        "serpantinum"
+    # Build dependencies first (serpantinum components)
+    local deps=(
+        "serpantinum-core"
         "serpantinum-gamma"
         "serpantinum-audio"
-        "yay"
-        "paru"
-        # "linux-cachyos" - SKIPPED, we use binary from CachyOS repo!
-        "bibata-cursor-theme"
     )
 
-    for pkg in "${packages[@]}"; do
+    # Independent packages (yay built from source, bibata-cursor-theme from CachyOS repo)
+    local independent=(
+        "yay"
+    )
+
+    # Main package (depends on all deps)
+    local main_pkg="serpantinum"
+
+    # Build dependencies first
+    for pkg in "${deps[@]}"; do
         if [[ -d "${PACKAGES_DIR}/${pkg}" ]]; then
             build_package "${PACKAGES_DIR}/${pkg}"
         else
             log_warn "Package directory not found: ${PACKAGES_DIR}/${pkg}"
         fi
     done
+
+    # Build independent packages
+    for pkg in "${independent[@]}"; do
+        if [[ -d "${PACKAGES_DIR}/${pkg}" ]]; then
+            build_package "${PACKAGES_DIR}/${pkg}"
+        else
+            log_warn "Package directory not found: ${PACKAGES_DIR}/${pkg}"
+        fi
+    done
+
+    # Build main package last (depends on all deps)
+    if [[ -d "${PACKAGES_DIR}/serpantinum" ]]; then
+        build_package "${PACKAGES_DIR}/serpantinum"
+    else
+        log_warn "Package directory not found: ${PACKAGES_DIR}/serpantinum"
+    fi
 }
 
 # Create local repository
@@ -290,6 +342,17 @@ build_iso() {
 
     run_in_chroot "mkdir -p ${work_dir} ${out_dir}"
 
+    # Copy archiso profile to chroot
+    run_in_chroot "rm -rf /greatyiso/archiso/profile"
+    run_in_chroot "mkdir -p /greatyiso/archiso/profile"
+    tar -C "${PROJECT_ROOT}" -cf - "archiso/profile" | run_in_chroot "tar -C /greatyiso -xf -"
+
+    # Copy local repo packages to chroot airootfs
+    run_in_chroot "mkdir -p /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg"
+    run_in_chroot "cp /greatyiso/build/repo/*.pkg.tar.zst /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
+    run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.db.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
+    run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.files.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
+
     # Run mkarchiso
     run_in_chroot "mkarchiso -v -w ${work_dir} -o ${out_dir} /greatyiso/archiso/profile"
 
@@ -319,15 +382,11 @@ build_iso() {
     fi
 }
 
-# Clean build directory
+# Clean build directory (preserves bootstrap cache at /var/cache/greatyiso-bootstrap)
 clean_build() {
     log_info "Cleaning build directory..."
     if [[ -d "${BUILD_DIR}" ]]; then
         # Unmount any mounted filesystems in build directory
-        local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
-        if mountpoint -q "${ROOT_DIR}" 2>/dev/null; then
-            umount -R "${ROOT_DIR}" 2>/dev/null || true
-        fi
         find "${BUILD_DIR}" -name "var/cache/pacman/pkg" -type d 2>/dev/null | while read mnt; do
             umount -l "$mnt" 2>/dev/null || true
         done
@@ -397,6 +456,7 @@ main() {
 }
 
 # Native build functions (when running on Arch)
+# quickshell is installed from CachyOS binary repo (quickshell-git)
 build_all_packages_native() {
     log_info "Building all packages natively..."
 
@@ -404,9 +464,8 @@ build_all_packages_native() {
         "serpantinum"
         "serpantinum-gamma"
         "serpantinum-audio"
+        "serpantinum-core"
         "yay"
-        "paru"
-        "bibata-cursor-theme"
     )
 
     for pkg in "${packages[@]}"; do

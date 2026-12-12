@@ -54,10 +54,8 @@ sha256sums=('SKIP'
 prepare() {
     cd "${srcdir}/${pkgname}-${pkgver}"
 
-    # Apply GreatyISO-specific patches
-    if [ -f "${srcdir}/greatyiso-config.patch" ]; then
-        patch -p1 < "${srcdir}/greatyiso-config.patch"
-    fi
+    # Note: GreatyISO-specific patches are not applied as upstream source has evolved
+    # Configuration is handled via GreatyISO installer and config files instead
 }
 
 build() {

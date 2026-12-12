@@ -1,0 +1,25 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on serpantinum-core from AUR (pre-built binary)
+# This package is part of GreatyISO and is licensed under AGPL-3.0-or-later
+
+pkgname=serpantinum-core
+pkgver=0.11.1
+pkgrel=1
+pkgdesc='Serpantinum core daemon for Wayland'
+arch=('x86_64')
+url='https://github.com/ilyamiro/serpantinum-core'
+license=('AGPL-3.0-or-later')
+depends=('glibc' 'gcc-libs' 'libpipewire' 'pipewire' 'wireplumber')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/ilyamiro/serpantinum-core/releases/download/v$pkgver/serpantinum-core-$pkgver-x86_64-linux.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    install -Dm755 "usr/bin/serpantinum-core" "$pkgdir/usr/bin/serpantinum-core"
+    install -Dm644 "usr/share/dbus-1/services/org.serpantinum.Core.service" "$pkgdir/usr/share/dbus-1/services/org.serpantinum.Core.service"
+    # License may not be in binary release, include from upstream if available
+    if [ -f LICENSE ]; then
+        install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    elif [ -f LICENSE.md ]; then
+        install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    fi
+}

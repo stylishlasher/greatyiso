@@ -9,7 +9,6 @@ linux
 linux-firmware
 linux-headers
 linux-cachyos
-linux-cachyos-headers
 linux-lts
 linux-lts-headers
 linux-zen
@@ -30,16 +29,14 @@ e2fsprogs
 f2fs-tools
 jfsutils
 nilfs-utils
-reiserfsprogs
 xfsprogs
 parted
 gptfdisk
 gdisk
-fdisk
-lsblk
 cryptsetup
 lvm2
 mdadm
+util-linux
 
 # Network
 networkmanager
@@ -69,7 +66,6 @@ vulkan-intel
 vulkan-nouveau
 vulkan-mesa-layers
 libva-mesa-driver
-mesa-vdpau
 xf86-video-amdgpu
 xf86-video-ati
 xf86-video-intel
@@ -85,14 +81,12 @@ dolphin
 kate
 kde-system-meta
 sddm
-plasma-wayland-session
 plasma-workspace
 plasma-desktop
 kwin
 kde-gtk-config
 breeze-gtk
 kdeplasma-addons
-kgamma
 kde-cli-tools
 kinfocenter
 kmenuedit
@@ -116,7 +110,6 @@ plasma-workspace-wallpapers
 powerdevil
 print-manager
 systemsettings
-user-manager
 xdg-desktop-portal-kde
 
 # Display manager
@@ -237,10 +230,9 @@ firefox
 thunderbird
 telegram-desktop
 vesktop
-spotify
 spotify-launcher
 
-# AUR helpers
+# AUR helpers (from CachyOS binary repo)
 yay
 paru
 
@@ -276,7 +268,6 @@ bluez-hid2hci
 bluez-plugins
 bluez-libs
 bluez-cups
-pulseaudio-bluetooth
 
 # Power management
 tlp
@@ -287,14 +278,13 @@ acpid
 upower
 
 # Virtualization
-qemu
+qemu-desktop
 libvirt
 virt-manager
 virt-viewer
 dnsmasq
 ebtables
 iptables-nft
-bridge-utils
 openbsd-netcat
 vde2
 edk2-ovmf
@@ -309,11 +299,11 @@ serpantinum
 serpantinum-gamma
 serpantinum-audio
 serpantinum-core
-quickshell
+# quickshell is provided by CachyOS binary repo as quickshell-git
+quickshell-git
 
-# Calamares
-calamares
-calamares-git
+# Calamares (from CachyOS repo)
+cachyos-calamares-qt6-grub
 
 # Additional utilities
 reflector
