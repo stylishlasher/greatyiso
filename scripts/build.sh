@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GreatyISO Build Script
 # Builds local package repository and creates the Live ISO
-# Supports building from Void Linux using Arch bootstrap
+# Supports building from Void Linux using Arch bootstrap with proper arch-chroot
 #
 # Copyright (C) 2026 Illia Miroshnichenko
 # Licensed under GNU AGPL-3.0-or-later
@@ -29,6 +29,8 @@ REPO_NAME="greatyiso"
 GPG_KEY=""  # Set to your GPG key ID for signing
 ARCH_MIRROR="https://geo.mirror.pkgbuild.com"
 BOOTSTRAP_URL="${ARCH_MIRROR}/iso/latest/archlinux-bootstrap-x86_64.tar.zst"
+CACHYOS_REPO_URL="https://mirror.cachyos.org/repo/\$arch/\$repo"
+CACHYOS_KEY_ID="F3B607488DB35A47"
 
 log_info() {
     echo -e "${BLUE}[INFO]${NC} $*"
@@ -51,7 +53,7 @@ in_arch_chroot() {
     [[ -f /etc/arch-release ]] || grep -q "Arch Linux" /etc/os-release 2>/dev/null
 }
 
-# Setup Arch bootstrap environment
+# Setup Arch bootstrap environment with proper arch-chroot support
 setup_arch_bootstrap() {
     log_info "Setting up Arch Linux bootstrap environment..."
 
@@ -63,43 +65,98 @@ setup_arch_bootstrap() {
         curl -L -o "archlinux-bootstrap-x86_64.tar.zst" "${BOOTSTRAP_URL}"
     fi
 
+    # Install zstd and rsync if not available
+    for cmd in zstd rsync; do
+        if ! command -v "$cmd" &>/dev/null; then
+            log_info "Installing $cmd for bootstrap extraction..."
+            if command -v xbps-install &>/dev/null; then
+                xbps-install -Sy "$cmd"
+            elif command -v apt &>/dev/null; then
+                apt update && apt install -y "$cmd"
+            elif command -v dnf &>/dev/null; then
+                dnf install -y "$cmd"
+            elif command -v pacman &>/dev/null; then
+                pacman -S --noconfirm "$cmd"
+            else
+                log_error "Cannot install $cmd - no supported package manager found"
+                return 1
+            fi
+        fi
+    done
+
     if [[ ! -d "root.x86_64" ]]; then
         log_info "Extracting Arch bootstrap..."
         tar -xpf "archlinux-bootstrap-x86_64.tar.zst"
     fi
 
+    local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
+
+    # CRITICAL: bind-mount the root dir to itself so arch-chroot sees it as a mountpoint
+    log_info "Setting up bind mount for arch-chroot..."
+    mount --bind "$ROOT_DIR" "$ROOT_DIR"
+
+    # Disable CheckSpace in pacman.conf to avoid mountpoint errors
+    sed -i 's/^CheckSpace/#CheckSpace/' "$ROOT_DIR/etc/pacman.conf"
+
     # Copy project files to bootstrap
     log_info "Copying project files to bootstrap..."
-    mkdir -p "root.x86_64/greatyiso"
-    rsync -a --exclude='build' --exclude='upstream/.git' "${PROJECT_ROOT}/" "root.x86_64/greatyiso/"
+    mkdir -p "$ROOT_DIR/greatyiso"
+    rsync -a --exclude='build' --exclude='upstream/.git' "${PROJECT_ROOT}/" "$ROOT_DIR/greatyiso/"
 
-    # Configure pacman in bootstrap
-    log_info "Configuring pacman in bootstrap..."
-    cat > "root.x86_64/etc/pacman.d/mirrorlist" <<EOF
+    # Configure pacman mirrorlist in bootstrap
+    log_info "Configuring pacman mirrorlist..."
+    cat > "$ROOT_DIR/etc/pacman.d/mirrorlist" <<EOF
 Server = ${ARCH_MIRROR}/\$repo/os/\$arch
 Server = https://mirror.rackspace.com/archlinux/\$repo/os/\$arch
 Server = https://mirrors.edge.kernel.org/archlinux/\$repo/os/\$arch
 EOF
 
-    # Initialize keyring
+    # Add CachyOS binary repository for linux-cachyos (avoids kernel compilation!)
+    log_info "Adding CachyOS binary repository for linux-cachyos..."
+    cat > "$ROOT_DIR/etc/pacman.d/cachyos-mirrorlist" <<EOF
+Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+EOF
+
+    cat >> "$ROOT_DIR/etc/pacman.conf" <<EOF
+
+[cachyos]
+Include = /etc/pacman.d/cachyos-mirrorlist
+SigLevel = Required DatabaseOptional
+EOF
+
+    # Import CachyOS signing key
+    log_info "Importing CachyOS signing key..."
+    "$ROOT_DIR/usr/bin/pacman-key" --config "$ROOT_DIR/etc/pacman.conf" --root "$ROOT_DIR" --recv-keys F3B607488DB35A47
+    "$ROOT_DIR/usr/bin/pacman-key" --config "$ROOT_DIR/etc/pacman.conf" --root "$ROOT_DIR" --lsign-key F3B607488DB35A47
+
+    # Initialize pacman keyring
     log_info "Initializing pacman keyring..."
-    arch-chroot "root.x86_64" pacman-key --init
-    arch-chroot "root.x86_64" pacman-key --populate archlinux
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --init
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --populate archlinux
 
     # Update bootstrap
     log_info "Updating bootstrap packages..."
-    arch-chroot "root.x86_64" pacman -Syu --noconfirm
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -Syu --noconfirm
 
     # Install build dependencies
     log_info "Installing build dependencies..."
-    arch-chroot "root.x86_64" pacman -S --noconfirm base-devel git archiso python-pyside6 python-pyqt6 qt6-base
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman -S --noconfirm base-devel git archiso python-pyside6 python-pyqt6 qt6-base
 
     log_success "Arch bootstrap ready at ${BOOTSTRAP_DIR}/root.x86_64"
 }
 
+# Cleanup bootstrap on exit
+cleanup_bootstrap() {
+    local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
+    if mountpoint -q "$ROOT_DIR" 2>/dev/null; then
+        umount -R "$ROOT_DIR" 2>/dev/null || true
+    fi
+}
+
 # Run command in Arch chroot
 run_in_chroot() {
-    arch-chroot "${BOOTSTRAP_DIR}/root.x86_64" /bin/bash -c "$*"
+    "${BOOTSTRAP_DIR}/root.x86_64/usr/bin/arch-chroot" "${BOOTSTRAP_DIR}/root.x86_64" /bin/bash -c "$*"
 }
 
 # Build a single package
@@ -114,10 +171,9 @@ build_package() {
     run_in_chroot "mkdir -p ${chroot_pkg_dir}"
     run_in_chroot "rsync -a ${chroot_pkg_dir}/ ${chroot_pkg_dir}/" 2>/dev/null || true
 
-    # Actually copy the package files
+    # Actually copy the package files from host
     run_in_chroot "rm -rf ${chroot_pkg_dir}"
     run_in_chroot "mkdir -p ${chroot_pkg_dir}"
-    # We need to copy from the host
     tar -C "${PACKAGES_DIR}" -cf - "${pkg_name}" | run_in_chroot "tar -C /greatyiso/packages -xf -"
 
     # Build package in chroot
@@ -133,7 +189,7 @@ build_package() {
     done
 }
 
-# Build all packages
+# Build all packages (skip linux-cachyos - it's in CachyOS repo!)
 build_all_packages() {
     log_info "Building all packages in Arch chroot..."
 
@@ -143,7 +199,7 @@ build_all_packages() {
         "serpantinum-audio"
         "yay"
         "paru"
-        "linux-cachyos"
+        # "linux-cachyos" - SKIPPED, we use binary from CachyOS repo!
         "bibata-cursor-theme"
     )
 
@@ -191,6 +247,19 @@ EOF
     # Include in pacman.conf if not already present
     if ! grep -q "greatyiso-repo.conf" "${pacman_conf}" 2>/dev/null; then
         echo "Include = /etc/pacman.d/greatyiso-repo.conf" >> "${pacman_conf}"
+    fi
+
+    # Also add CachyOS repo to archiso profile so installed system has it
+    local archiso_pacman_conf="${ARCHISO_PROFILE}/airootfs/etc/pacman.conf"
+    if ! grep -q "\[cachyos\]" "${archiso_pacman_conf}" 2>/dev/null; then
+        cat >> "${archiso_pacman_conf}" <<EOF
+
+[cachyos]
+Include = /etc/pacman.d/cachyos-mirrorlist
+SigLevel = Required DatabaseOptional
+EOF
+        # Copy cachyos mirrorlist to airootfs
+        cp "${BOOTSTRAP_DIR}/root.x86_64/etc/pacman.d/cachyos-mirrorlist" "${ARCHISO_PROFILE}/airootfs/etc/pacman.d/cachyos-mirrorlist"
     fi
 
     # Copy repo to airootfs for installation
@@ -245,7 +314,21 @@ build_iso() {
 # Clean build directory
 clean_build() {
     log_info "Cleaning build directory..."
-    rm -rf "${BUILD_DIR}"
+    if [[ -d "${BUILD_DIR}" ]]; then
+        # Unmount any mounted filesystems in build directory
+        local ROOT_DIR="${BOOTSTRAP_DIR}/root.x86_64"
+        if mountpoint -q "${ROOT_DIR}" 2>/dev/null; then
+            umount -R "${ROOT_DIR}" 2>/dev/null || true
+        fi
+        find "${BUILD_DIR}" -name "var/cache/pacman/pkg" -type d 2>/dev/null | while read mnt; do
+            umount -l "$mnt" 2>/dev/null || true
+        done
+        timeout 5 findmnt -R "${BUILD_DIR}" -n -o TARGET 2>/dev/null | while read mnt; do
+            umount -l "$mnt" 2>/dev/null || true
+        done || true
+        sleep 1
+        rm -rf "${BUILD_DIR}"
+    fi
     mkdir -p "${REPO_DIR}" "${ISO_DIR}"
 }
 
@@ -280,6 +363,9 @@ main() {
         fi
     fi
 
+    # Trap cleanup
+    trap cleanup_bootstrap EXIT
+
     clean_build
 
     if [[ "${NATIVE_BUILD}" == true ]]; then
@@ -288,7 +374,7 @@ main() {
         create_repo_native
         prepare_archiso
         build_iso_native
-    else:
+    else
         # Bootstrap build
         setup_arch_bootstrap
         build_all_packages
@@ -312,7 +398,6 @@ build_all_packages_native() {
         "serpantinum-audio"
         "yay"
         "paru"
-        "linux-cachyos"
         "bibata-cursor-theme"
     )
 

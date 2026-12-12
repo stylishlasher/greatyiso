@@ -1,170 +1,154 @@
-# GreatyISO - Arch-based Linux Distribution
+# GreatyISO — Arch-based Linux Distribution
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Arch Linux](https://img.shields.io/badge/Base-Arch%20Linux-1793D1.svg)](https://archlinux.org)
 [![Calamares](https://img.shields.io/badge/Installer-Calamares-0D74B5.svg)](https://calamares.io)
+[![License: AGPL-3.0](https://img.shields.io/badge/Derived%20from-Serpantinum-89b4fa.svg)](https://github.com/ilyamiro/serpantinum)
 
-GreatyISO is a modern, Arch-based Linux distribution inspired by Omarchy and FurrOS. It provides a clean Arch Linux experience with a user-friendly graphical installer (Calamares) and pre-configured desktop environments.
+> **GreatyISO** — современный Arch-based дистрибутив, объединяющий лучшие идеи **Arch Linux**, **CachyOS** и **EndeavourOS** с удобным графическим установщиком и преднастроенными окружениями рабочего стола.
 
-## Features
+---
 
-### 🎯 Core Philosophy
-- **Pure Arch**: Based on Arch Linux with no downstream modifications to core packages
-- **Graphical Installer**: Calamares-based installer with comprehensive hardware detection
-- **Multiple Desktop Environments**: KDE Plasma (default), XFCE, and Wayland compositors
-- **Modern Tooling**: Pre-configured with modern CLI tools (eza, bat, fd, ripgrep, zoxide, fzf)
+## 🎯 Концепция
 
-### 🖥️ Desktop Environments
-| Environment | Type | Description |
-|-------------|------|-------------|
-| **KDE Plasma** | DE | Feature-rich, customizable (default) |
-| **XFCE** | DE | Lightweight, traditional desktop |
-| **Hyprland** | WM | Dynamic tiling Wayland compositor |
-| **Niri** | WM | Scrollable-tiling Wayland compositor |
-| **Mangowm** | WM | Minimalist Rust-based Wayland compositor |
-| **Umbriel** | WM | Lightweight dynamic tiling Wayland compositor |
+GreatyISO создавался по принципу **Omarchy / FurrOS**: чистый Arch Linux + удобный графический установщик (Calamares) + преднастроенные среды (DE/WM) + современные утилиты «из коробки». Дистрибутив не меняет базовые пакеты Arch, а лишь собирает их в готовый к использованию Live ISO с полноценным установщиком.
 
-### 🐚 Serpantinum Shell
-All Wayland compositors support the optional **Serpantinum Shell** - a beautiful, feature-rich shell built with QuickShell providing:
-- Dynamic workspaces with animations
-- System monitoring widgets
-- Media controls
-- Notification center
-- Quick settings panel
+---
 
-### ⚙️ Installer Features (Calamares)
-1. **Hardware Assessment** - CPU/RAM/GPU analysis with DE/WM recommendations
-2. **Smart Partitioning** - ext4/btrfs with automatic subvolumes, swap calculation
-3. **Hibernation Support** - Automatic swap sizing (RAM + 2GB) with resume parameter
-4. **Btrfs Snapshots** - Snapper + grub-btrfs + snap-pac integration
-5. **Kernel Selection** - linux, linux-cachyos, linux-lts, linux-zen with boot priority
-6. **NVIDIA Drivers** - Auto-detection with DKMS/Open/Proprietary options
-7. **Terminal Selection** - foot, kitty, ghostty, alacritty with auto-configuration
-8. **Cursor Themes** - Bibata variants (Modern/Original × Ice/Classic/Amber)
-9. **Monitor Refresh Rate** - Auto-detect maximum Hz or manual selection
-10. **Shell Selection** - bash/fish/zsh with Starship/Tide/Powerlevel10k prompts
-11. **Fastfetch** - Minimal Arch-themed system info on shell startup
-12. **Firewall** - ufw or firewalld with default rules
-13. **Additional Software** - Telegram, Discord/Vesktop, browsers, Spotify, Neovim+LazyVim
+## 🖥️ Поддерживаемые окружения (DE / WM)
 
-### 📦 Pre-installed Packages
-- **AUR Helpers**: yay, paru
-- **Terminals**: foot, kitty, ghostty, alacritty
-- **Editors**: Neovim (LazyVim), nano, micro
-- **System Tools**: htop, btop, fastfetch, eza, bat, fd, ripgrep, zoxide, fzf
-- **Development**: git, docker, podman, lazydocker, lazgit
-- **Media**: Firefox, Thunderbird, Telegram, Vesktop, Spotify
+| Окружение | Тип | Описание | Serpantinum Shell |
+|-----------|-----|----------|-------------------|
+| **KDE Plasma** | DE | Полноценный, красивый, настраиваемый DE (по умолчанию) | ❌ |
+| **XFCE** | DE | Легкий, быстрый, классический DE | ❌ |
+| **Hyprland** | WM | Динамический тайлинг с анимациями и eye-candy | ✅ |
+| **Sway** | WM | i3-совместимый тайлинг Wayland-композитор | ✅ |
+| **Niri** | WM | Скроллируемый тайлинг с уникальным workflow | ✅ |
+| **Mangowm** | WM | Минималистичный тайлинг на Rust | ✅ |
+| **Umbriel** | WM | Лёгкий динамический тайлинг | ✅ |
 
-## Building the ISO
+### 🐚 Serpantinum Shell (для Wayland-композиторов)
+Переписанный **неинтерактивный** установщик Serpantinum (`greatyiso-install.sh`), вызываемый из Calamares. Для всех 4 Wayland-композиторов (Hyprland, Sway, Niri, Mangowm, Umbriel) доступна галочка **«Установить оболочку Serpantinum»**, которая автоматически:
+- Разворачивает конфиги под выбранный терминал (`foot`, `kitty`, `ghostty`, `alacritty`)
+- Применяет выбранную тему курсоров `bibata-cursor-theme` (6 вариантов: Modern/Original × Ice/Classic/Amber)
+- Настраивает максимальную герцовку монитора (`output * mode auto @max` / `@144Hz` и т.д.)
+- Включает `serpantinum-gamma` (wlr-gamma-control) и `serpantinum-audio` (PipeWire)
 
-### Prerequisites
-- Arch Linux or Arch-based distribution
-- Root/sudo access
-- ~20GB free disk space
+---
 
-### Build Process
+## ⚙️ Возможности установщика Calamares (16 модулей)
+
+1. **Hardware Check** — анализ CPU/RAM/GPU/диска с вердиктом совместимости для каждого DE/WM (проценты + вердикт: *Отлично / Достаточно / Ниже рекомендуемого / Не рекомендуется*)
+2. **Partition** — `ext4` / `btrfs` с subvolumes (`@`, `@home`, `@cache`, `@log`, `@snapshots`), умный расчет swap (оптимальный / под гибернацию = RAM + 2 GB), `snapper` + `grub-btrfs` + `snap-pac`
+3. **Bootloader** — только **GRUB** (тема GreatyISO, `os-prober`, приоритет ядер)
+4. **Kernel Selection** — `linux`, `linux-cachyos`, `linux-lts`, `linux-zen` (чекбоксы + drag-and-drop порядка в GRUB)
+5. **NVIDIA Drivers** — авто-детект + выбор: `nvidia-dkms` (рекомендуется) / `nvidia-open-dkms` / `nvidia` + `nvidia_drm.modeset=1` + mkinitcpio hooks
+6. **Desktop Environment** — 7 вариантов с карточками-описаниями + чекбокс Serpantinum Shell для Wayland
+7. **Terminal** — `foot` / `kitty` / `ghostty` / `alacritty` (автозамена в конфигах DE/WM + Serpantinum)
+8. **Cursor Theme** — `bibata-cursor-theme` (6 вариантов) с глобальным применением (GTK2/3/4, Qt5/6, X11, Wayland, SDDM)
+9. **Monitor Refresh Rate** — авто-детект макс. Hz (`max`) или ручной выбор (60/75/120/144/165/240/custom) → прописывается в конфиги DE/WM
+10. **Shell** — `bash` (Starship) / `fish` (Tide) / `zsh` (Powerlevel10k) + плагины (`fzf`, `zoxide`, `eza`, `bat`, `fd`, `rg`)
+11. **Fastfetch Logo** — выбор логотипа: `arch` / `cachyos` / `endeavouros` (минималистичный конфиг: `user@host`, поля `os ker up pkg sh wm term mem`, палитра точек)
+12. **Firewall** — `ufw` или `firewalld` с дефолтными правилами (SSH, DHCP, mDNS)
+13. **Packages** — выбор софта: Telegram, Vesktop/Discord, Helium/LibreWolf/Firefox, Spotify, Neovim+LazyVim, Docker, утилиты (`htop`, `btop`, `eza`, `bat`, `fd`, `rg`, `zoxide`, `fzf`…)
+14. **Users** — создание пользователя, группы (`wheel`, `video`, `audio`, `docker`, `libvirt`…), `sudo`, автологин (опционально)
+15. **Summary** — итоговый экран с полным перечём выбранных опций
+16. **Install / Finished** — прогресс-бар + пост-инсталл скрипты → перезагрузка/выключение
+
+---
+
+## 📦 Предустановленные пакеты
+
+| Категория | Пакеты |
+|-----------|--------|
+| **AUR Helpers** | `yay`, `paru` |
+| **Кернелы** | `linux`, `linux-cachyos` (из репозитория CachyOS), `linux-lts`, `linux-zen` |
+| **Терминалы** | `foot`, `kitty`, `ghostty`, `alacritty` |
+| **Курсоры** | `bibata-cursor-theme` (6 вариантов) |
+| **Редакторы** | `neovim` (LazyVim), `nano`, `micro` |
+| **Системные утилиты** | `htop`, `btop`, `fastfetch`, `eza`, `bat`, `fd`, `ripgrep`, `zoxide`, `fzf`, `jq`, `yq` |
+| **Разработка** | `git`, `docker`, `docker-compose`, `podman`, `lazygit`, `lazydocker` |
+| **Сеть** | `firefox`, `thunderbird`, `telegram-desktop`, `vesktop`, `spotify` |
+| **Виртуализация** | `qemu`, `libvirt`, `virt-manager`, `virt-viewer` |
+| **Serpantinum** | `serpantinum`, `serpantinum-gamma`, `serpantinum-audio`, `serpantinum-core`, `quickshell` |
+
+---
+
+## 🏗️ Сборка ISO
+
+### На Arch Linux (нативно)
 ```bash
-# Clone the repository
-git clone https://github.com/ilyamiro/greatyiso
-cd greatyiso
-
-# Run the build script (requires sudo)
 sudo ./scripts/build.sh
 ```
 
-The build script will:
-1. Create a clean build directory
-2. Build all custom packages (serpantinum, serpantinum-gamma, serpantinum-audio, yay, paru, linux-cachyos, bibata-cursor-theme)
-3. Create a local package repository
-4. Prepare the archiso profile with the local repo
-5. Build the ISO using mkarchiso
+### На Void Linux (и других) — через Arch Bootstrap
+```bash
+sudo ./scripts/build.sh
+```
+Скрипт автоматически:
+1. Скачивает `archlinux-bootstrap-x86_64.tar.zst`
+2. Делает `mount --bind` на bootstrap-директорию (чтобы `pacman` видел её как `/`)
+3. Отключает `CheckSpace` в `pacman.conf` bootstrap
+4. Инициализирует keyring, ставит `base-devel git archiso` + зависимости
+5. Собирает все кастомные пакеты (`serpantinum*`, `yay`, `paru`, `bibata-cursor-theme`) внутри чрута
+6. Подключает бинарный репозиторий **CachyOS** для `linux-cachyos` (без компиляции ядра!)
+6. Создаёт локальный репозиторий и запускает `mkarchiso`
 
-### Output
-The resulting ISO will be in `build/iso/` with:
-- `greatyiso-YYYY.MM.DD-x86_64.iso` - The bootable ISO
-- `greatyiso-YYYY.MM.DD-x86_64.iso.sha256sum` - SHA256 checksum
+> **Важно:** для работы `arch-chroot` на Void Linux требуется пакет `arch-install-scripts` (`xbps-install -S arch-install-scripts`).
 
-## Project Structure
+### Результат
+```
+build/iso/greatyiso-YYYY.MM.DD-x86_64.iso
+build/iso/greatyiso-YYYY.MM.DD-x86_64.iso.sha256sum
+```
+
+---
+
+## 📁 Структура проекта
 
 ```
 greatyiso/
-├── AGENTS.md                 # Project specification
-├── LICENSE                   # AGPL-3.0 license
-├── README.md                 # This file
-├── upstream/                 # Upstream source repositories
-│   ├── serpantinum/
-│   ├── serpantinum-gamma/
-│   └── serpantinum-audio/
-├── packages/                 # PKGBUILDs for custom packages
-│   ├── serpantinum/
+├── AGENTS.md                    # Спецификация проекта
+├── LICENSE                      # GNU AGPL-3.0
+├── README.md                    # Этот файл
+├── .gitignore
+├── .gitmodules                  # Submodules: serpantinum*
+├── upstream/                    # Submodules (serpantinum, serpantinum-gamma, serpantinum-audio)
+├── packages/                    # PKGBUILDs кастомных пакетов
+│   ├── serpantinum/             # + greatyiso-install.sh (неинтерактивный)
 │   ├── serpantinum-gamma/
 │   ├── serpantinum-audio/
 │   ├── yay/
 │   ├── paru/
-│   ├── linux-cachyos/
+│   ├── linux-cachyos/           # Только мета-PKGBUILD (бинарный из CachyOS)
 │   └── bibata-cursor-theme/
-├── dotfiles/                 # User configuration templates
-│   ├── fastfetch/
-│   ├── bash/
-│   ├── fish/
-│   ├── zsh/
-│   ├── terminals/
-│   ├── cursors/
-│   ├── shell/
-│   └── neovim/
-├── calamares/                # Calamares installer configuration
-│   ├── modules/             # Custom Calamares modules
-│   ├── branding/            # GreatyISO branding
-│   └── settings.conf        # Main Calamares settings
-├── archiso/                  # Archiso profile for ISO building
-│   └── profile/             # archiso profile definition
-│       ├── airootfs/        # Live system root filesystem
-│       ├── packages.x86_64  # Package list
-│       ├── profiledef.sh    # Profile definition
-│       └── pacman.conf      # Pacman configuration
-└── scripts/                  # Build and utility scripts
-    └── build.sh             # Main build script
+├── dotfiles/                    # Шаблоны конфигов для /etc/skel
+├── calamares/                   # 16 модулей Calamares (Python/Qt)
+│   ├── modules/
+│   ├── branding/
+│   └── settings.conf
+├── archiso/
+│   └── profile/                 # Профиль archiso (airootfs, packages.x86_64, pacman.conf)
+└── scripts/
+    └── build.sh                 # Главный скрипт сборки
 ```
-
-## Customization
-
-### Adding Packages
-1. Add PKGBUILD to `packages/`
-2. Add package name to `archiso/profile/packages.x86_64`
-3. Rebuild with `./scripts/build.sh`
-
-### Modifying Calamares Modules
-Modules are in `calamares/modules/`. Each module has:
-- `module.desc` - Module metadata and configuration
-- `main.py` - Module implementation (PySide6/Qt)
-
-### Changing Default Desktop
-Edit `archiso/profile/packages.x86_64` to modify the default desktop environment packages.
-
-## License
-
-GreatyISO is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). All upstream Serpantinum components retain their original copyright (C) 2026 Illia Miroshnichenko.
-
-See [LICENSE](LICENSE) for full license text.
-
-## Credits
-
-- **Arch Linux** - The best Linux distribution
-- **Calamares** - Universal installer framework
-- **Serpantinum** - Beautiful Wayland shell (by Illia Miroshnichenko)
-- **Omarchy/FurrOS** - Inspiration for the distribution concept
-- **Catppuccin** - Beautiful color palette used throughout
-- **All the amazing open-source projects** that make this possible
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes with signed commits
-4. Submit a pull request
-
-All contributions must be licensed under AGPL-3.0 and maintain original copyright notices.
 
 ---
 
-**GreatyISO** - *Pure Arch, Made Beautiful* 🌟
+## ⚖️ Лицензия
+
+Весь проект (включая форки и переписанные скрипты) распространяется строго под **GNU AGPL-3.0** (файл `LICENSE` в корне).
+
+**Важно:** При модификации компонентов **Serpantinum** (`upstream/serpantinum*`) обязательно сохраняются оригинальные копирайты:
+```
+Copyright (C) 2026 Illia Miroshnichenko
+```
+
+---
+
+## 🔗 Полезные ссылки
+
+- [Serpantinum (upstream)](https://github.com/ilyamiro/serpantinum) — оригинальный проект оболочки
+- [CachyOS](https://cachyos.org/) — оптимизированные ядра и репозиторий
+- [Calamares](https://calamares.io/) — фреймворк установщика
+- [Arch Linux](https://archlinux.org/) — базовый дистрибутив
