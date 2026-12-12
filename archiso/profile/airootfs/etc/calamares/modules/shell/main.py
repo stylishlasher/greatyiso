@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 #
 # GreatyISO Shell Selection Module
-# Select default shell with plugins and prompt configuration
+# Select default shell with plugins, prompt configuration and Fastfetch logo
 #
 # Copyright (C) 2026 Illia Miroshnichenko
 # Licensed under GNU AGPL-3.0-or-later
@@ -11,7 +11,7 @@ from typing import Dict, List
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QRadioButton, QButtonGroup,
-    QGroupBox, QGridLayout, QFrame, QCheckBox
+    QGroupBox, QGridLayout, QFrame, QCheckBox, QComboBox
 )
 from PySide6.QtCore import Qt
 
@@ -63,7 +63,12 @@ class ShellWidget(QWidget):
             ],
             'fastfetch': {
                 'enabled': True,
-                'logo': 'arch',
+                'logos': [
+                    {'id': 'arch', 'label': 'Arch Linux', 'description': 'Official Arch Linux logo (classic)'},
+                    {'id': 'cachyos', 'label': 'CachyOS', 'description': 'CachyOS logo (performance-focused)'},
+                    {'id': 'endeavouros', 'label': 'EndeavourOS', 'description': 'EndeavourOS logo (Arch-based, user-friendly)'}
+                ],
+                'default_logo': 'arch',
                 'structure': ['os', 'ker', 'up', 'pkg', 'sh', 'wm', 'term', 'mem'],
                 'separator': 'user@host',
                 'palette': 'dots'
@@ -151,8 +156,19 @@ class ShellWidget(QWidget):
         self.fastfetch_check.setChecked(self.config['fastfetch']['enabled'])
         ff_layout.addWidget(self.fastfetch_check)
 
+        # Logo selection
+        logo_layout = QGridLayout()
+        logo_layout.addWidget(QLabel("Logo:"), 0, 0)
+        self.logo_combo = QComboBox()
+        for logo in self.config['fastfetch']['logos']:
+            self.logo_combo.addItem(f"{logo['label']} - {logo['description']}", logo['id'])
+        self.logo_combo.setCurrentText(
+            next((f"{l['label']} - {l['description']}" for l in self.config['fastfetch']['logos'] if l['id'] == self.config['fastfetch']['default_logo']), '')
+        )
+        logo_layout.addWidget(self.logo_combo, 0, 1)
+        ff_layout.addLayout(logo_layout)
+
         ff_info = QLabel(
-            f"Logo: {self.config['fastfetch']['logo'].capitalize()} | "
             f"Structure: {', '.join(self.config['fastfetch']['structure'])} | "
             f"Separator: {self.config['fastfetch']['separator']} | "
             f"Palette: {self.config['fastfetch']['palette']}"
@@ -181,7 +197,10 @@ class ShellWidget(QWidget):
             'plugins': shell_plugins,
             'fastfetch': {
                 'enabled': self.fastfetch_check.isChecked(),
-                **self.config['fastfetch']
+                'logo': self.logo_combo.currentData(),
+                'structure': self.config['fastfetch']['structure'],
+                'separator': self.config['fastfetch']['separator'],
+                'palette': self.config['fastfetch']['palette']
             }
         }
 

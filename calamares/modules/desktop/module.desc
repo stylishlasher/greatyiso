@@ -60,6 +60,18 @@ greatyiso:
           serpantinum_shell: true
           serpantinum_label: "Serpantinum Shell for Niri"
 
+        - id: "sway"
+          name: "sway"
+          label: "Sway"
+          type: "wm"
+          description: "i3-compatible tiling Wayland compositor - stable, mature, and lightweight"
+          packages: ["sway", "waybar", "fuzzel", "swaybg", "swaylock", "swayidle", "xdg-desktop-portal-wlr", "qt5-wayland", "qt6-wayland", "wl-clipboard", "grim", "slurp"]
+          default: false
+          recommended_for: ["high-end", "medium", "low-end"]
+          provides_wayland: true
+          serpantinum_shell: true
+          serpantinum_label: "Serpantinum Shell for Sway"
+
         - id: "mangowm"
           name: "mangowm"
           label: "Mangowm"

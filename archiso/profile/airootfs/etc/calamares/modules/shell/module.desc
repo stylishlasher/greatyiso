@@ -2,7 +2,7 @@
 
 name: "shell"
 version: 1
-description: "Select default shell with plugins and prompt configuration"
+description: "Select default shell with plugins, prompt configuration and Fastfetch logo"
 dependencies:
     - "monitor"
 priority: 100
@@ -40,7 +40,17 @@ greatyiso:
     # Fastfetch configuration
     fastfetch:
         enabled: true
-        logo: "arch"
+        logos:
+            - id: "arch"
+              label: "Arch Linux"
+              description: "Official Arch Linux logo (classic)"
+            - id: "cachyos"
+              label: "CachyOS"
+              description: "CachyOS logo (performance-focused)"
+            - id: "endeavouros"
+              label: "EndeavourOS"
+              description: "EndeavourOS logo (Arch-based, user-friendly)"
+        default_logo: "arch"
         structure: ["os", "ker", "up", "pkg", "sh", "wm", "term", "mem"]
         separator: "user@host"
         palette: "dots"

@@ -15,13 +15,102 @@ from typing import Dict, List, Tuple, Optional
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar,
-    QGroupBox, QGridLayout, QScrollArea, QFrame
+    QGroupBox, QGridLayout, QScrollArea, QFrame, QTabWidget
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QThread, QObject
 from PySide6.QtGui import QFont, QPixmap, QColor, QPalette
 
 from calamares.utils.installer import install_log
 from calamares.modules import Module
+
+
+# DE/WM Requirements Database
+DE_REQUIREMENTS = {
+    "kde-plasma": {
+        "label": "KDE Plasma",
+        "type": "de",
+        "min_cpu_score": 40,
+        "recommended_cpu_score": 70,
+        "min_ram_gb": 4,
+        "recommended_ram_gb": 8,
+        "min_gpu_score": 30,
+        "recommended_gpu_score": 50,
+        "requires_gpu": False,
+        "notes": "Full effects need decent GPU. Disable effects on weaker hardware."
+    },
+    "xfce": {
+        "label": "XFCE",
+        "type": "de",
+        "min_cpu_score": 10,
+        "recommended_cpu_score": 25,
+        "min_ram_gb": 1,
+        "recommended_ram_gb": 2,
+        "min_gpu_score": 10,
+        "recommended_gpu_score": 20,
+        "requires_gpu": False,
+        "notes": "Runs well on very old hardware. Best for low-resource systems."
+    },
+    "hyprland": {
+        "label": "Hyprland",
+        "type": "wm",
+        "min_cpu_score": 20,
+        "recommended_cpu_score": 45,
+        "min_ram_gb": 2,
+        "recommended_ram_gb": 4,
+        "min_gpu_score": 30,
+        "recommended_gpu_score": 50,
+        "requires_gpu": True,
+        "notes": "Needs GPU for animations. OpenGL/Vulkan required."
+    },
+    "niri": {
+        "label": "Niri",
+        "type": "wm",
+        "min_cpu_score": 20,
+        "recommended_cpu_score": 40,
+        "min_ram_gb": 2,
+        "recommended_ram_gb": 4,
+        "min_gpu_score": 25,
+        "recommended_gpu_score": 45,
+        "requires_gpu": True,
+        "notes": "Scrollable tiling needs GPU for smooth transitions."
+    },
+    "sway": {
+        "label": "Sway",
+        "type": "wm",
+        "min_cpu_score": 15,
+        "recommended_cpu_score": 30,
+        "min_ram_gb": 1,
+        "recommended_ram_gb": 2,
+        "min_gpu_score": 20,
+        "recommended_gpu_score": 35,
+        "requires_gpu": True,
+        "notes": "i3-compatible, lighter than Hyprland. Good for older GPUs."
+    },
+    "mangowm": {
+        "label": "Mangowm",
+        "type": "wm",
+        "min_cpu_score": 15,
+        "recommended_cpu_score": 30,
+        "min_ram_gb": 1,
+        "recommended_ram_gb": 2,
+        "min_gpu_score": 15,
+        "recommended_gpu_score": 30,
+        "requires_gpu": True,
+        "notes": "Minimalist Rust compositor. Very lightweight."
+    },
+    "umbriel": {
+        "label": "Umbriel",
+        "type": "wm",
+        "min_cpu_score": 10,
+        "recommended_cpu_score": 25,
+        "min_ram_gb": 1,
+        "recommended_ram_gb": 2,
+        "min_gpu_score": 15,
+        "recommended_gpu_score": 25,
+        "requires_gpu": True,
+        "notes": "Lightweight dynamic tiling. Good for low-resource systems."
+    }
+}
 
 
 class HardwareDetector(QObject):
@@ -47,6 +136,9 @@ class HardwareDetector(QObject):
         # System Info
         hw_info['system'] = self.get_system_info()
 
+        # Calculate compatibility for each DE/WM
+        hw_info['compatibility'] = self.calculate_compatibility(hw_info)
+
         self.finished.emit(hw_info)
 
     def get_cpu_info(self) -> Dict:
@@ -56,56 +148,52 @@ class HardwareDetector(QObject):
             'threads': 0,
             'frequency': 0,
             'vendor': 'Unknown',
-            'score': 0  # Relative performance score
+            'score': 0
         }
 
         try:
             with open('/proc/cpuinfo', 'r') as f:
                 cpuinfo = f.read()
 
-            # Parse model name
             model_match = re.search(r'model name\s*:\s*(.+)', cpuinfo)
             if model_match:
                 info['model'] = model_match.group(1).strip()
 
-            # Count cores/threads
             cores = len(re.findall(r'^processor\s*:\s*\d+', cpuinfo, re.MULTILINE))
             info['threads'] = cores
 
-            # Physical cores
             physical_ids = set(re.findall(r'physical id\s*:\s*(\d+)', cpuinfo))
             core_ids = set(re.findall(r'core id\s*:\s*(\d+)', cpuinfo))
             info['cores'] = len(physical_ids) * max(1, len(core_ids) // max(1, len(physical_ids)))
 
-            # Vendor
             vendor_match = re.search(r'vendor_id\s*:\s*(.+)', cpuinfo)
             if vendor_match:
                 info['vendor'] = vendor_match.group(1).strip()
 
-            # Frequency
             freq_match = re.search(r'cpu MHz\s*:\s*([\d.]+)', cpuinfo)
             if freq_match:
                 info['frequency'] = float(freq_match.group(1))
 
-            # Calculate performance score (simplified)
             base_score = info['cores'] * (info['frequency'] / 1000.0)
-            if 'intel' in info['vendor'].lower():
-                if 'i9' in info['model'].lower():
+            vendor_lower = info['vendor'].lower()
+            model_lower = info['model'].lower()
+            if 'intel' in vendor_lower:
+                if 'i9' in model_lower:
                     base_score *= 1.5
-                elif 'i7' in info['model'].lower():
+                elif 'i7' in model_lower:
                     base_score *= 1.3
-                elif 'i5' in info['model'].lower():
+                elif 'i5' in model_lower:
                     base_score *= 1.1
-                elif 'i3' in info['model'].lower():
+                elif 'i3' in model_lower:
                     base_score *= 0.9
-            elif 'amd' in info['vendor'].lower():
-                if 'ryzen 9' in info['model'].lower() or 'threadripper' in info['model'].lower():
+            elif 'amd' in vendor_lower:
+                if 'ryzen 9' in model_lower or 'threadripper' in model_lower:
                     base_score *= 1.6
-                elif 'ryzen 7' in info['model'].lower():
+                elif 'ryzen 7' in model_lower:
                     base_score *= 1.3
-                elif 'ryzen 5' in info['model'].lower():
+                elif 'ryzen 5' in model_lower:
                     base_score *= 1.1
-                elif 'ryzen 3' in info['model'].lower():
+                elif 'ryzen 3' in model_lower:
                     base_score *= 0.9
 
             info['score'] = round(base_score, 1)
@@ -135,7 +223,6 @@ class HardwareDetector(QObject):
             info['available_gb'] = round(avail_kb / 1024 / 1024, 1)
             info['swap_gb'] = round(swap_kb / 1024 / 1024, 1)
 
-            # Score based on RAM
             if info['total_gb'] >= 32:
                 info['score'] = 100
             elif info['total_gb'] >= 16:
@@ -165,7 +252,6 @@ class HardwareDetector(QObject):
         }
 
         try:
-            # Try lspci first
             result = subprocess.run(
                 ['lspci', '-nn', '-k'],
                 capture_output=True, text=True, timeout=5
@@ -173,7 +259,6 @@ class HardwareDetector(QObject):
 
             for line in result.stdout.split('\n'):
                 if 'VGA' in line or '3D' in line or 'Display' in line:
-                    # Extract vendor/model
                     if 'NVIDIA' in line:
                         info['vendor'] = 'NVIDIA'
                         info['is_nvidia'] = True
@@ -184,12 +269,10 @@ class HardwareDetector(QObject):
                         info['vendor'] = 'Intel'
                         info['is_intel'] = True
 
-                    # Extract model
                     model_match = re.search(r'\[([^\]]+)\]', line)
                     if model_match:
                         info['model'] = model_match.group(1)
 
-            # Get VRAM for NVIDIA
             if info['is_nvidia']:
                 try:
                     nvidia_result = subprocess.run(
@@ -202,7 +285,6 @@ class HardwareDetector(QObject):
                 except:
                     pass
 
-            # Determine driver
             if info['is_nvidia']:
                 info['driver'] = 'nvidia (proprietary)'
             elif info['is_amd']:
@@ -210,7 +292,6 @@ class HardwareDetector(QObject):
             elif info['is_intel']:
                 info['driver'] = 'i915 (open)'
 
-            # Calculate GPU score
             if info['is_nvidia']:
                 if info['vram_gb'] >= 16:
                     info['score'] = 100
@@ -223,9 +304,9 @@ class HardwareDetector(QObject):
                 else:
                     info['score'] = 40
             elif info['is_amd']:
-                info['score'] = 60  # Good open driver support
+                info['score'] = 60
             elif info['is_intel']:
-                info['score'] = 40  # Integrated graphics
+                info['score'] = 40
 
         except Exception as e:
             install_log.error(f"Failed to detect GPU: {e}")
@@ -246,7 +327,6 @@ class HardwareDetector(QObject):
                 for device in data.get('blockdevices', []):
                     if device.get('type') == 'disk':
                         size_str = device.get('size', '0')
-                        # Convert to GB
                         size_gb = self.parse_size_to_gb(size_str)
 
                         disks.append({
@@ -263,7 +343,6 @@ class HardwareDetector(QObject):
         return disks
 
     def parse_size_to_gb(self, size_str: str) -> float:
-        """Parse size string like '476.9G' or '1T' to GB"""
         size_str = size_str.upper().strip()
         if size_str.endswith('T'):
             return float(size_str[:-1]) * 1024
@@ -274,7 +353,6 @@ class HardwareDetector(QObject):
         elif size_str.endswith('K'):
             return float(size_str[:-1]) / 1024 / 1024
         else:
-            # Assume bytes
             return float(size_str) / 1024 / 1024 / 1024
 
     def get_system_info(self) -> Dict:
@@ -284,10 +362,8 @@ class HardwareDetector(QObject):
             'virtual_type': 'none'
         }
 
-        # Check UEFI
         info['is_uefi'] = os.path.exists('/sys/firmware/efi')
 
-        # Check virtualization
         try:
             with open('/sys/class/dmi/id/product_name', 'r') as f:
                 product = f.read().strip().lower()
@@ -303,6 +379,87 @@ class HardwareDetector(QObject):
             pass
 
         return info
+
+    def calculate_compatibility(self, hw_info: Dict) -> Dict:
+        """Calculate compatibility percentage for each DE/WM"""
+        cpu_score = hw_info.get('cpu', {}).get('score', 0)
+        ram_gb = hw_info.get('memory', {}).get('total_gb', 0)
+        gpu_score = hw_info.get('gpu', {}).get('score', 0)
+        gpu_vendor = hw_info.get('gpu', {}).get('vendor', 'Unknown')
+
+        compatibility = {}
+
+        for de_id, req in DE_REQUIREMENTS.items():
+            # CPU compatibility (0-100%)
+            cpu_min = req['min_cpu_score']
+            cpu_rec = req['recommended_cpu_score']
+            if cpu_score >= cpu_rec:
+                cpu_compat = 100
+            elif cpu_score >= cpu_min:
+                cpu_compat = 50 + 50 * (cpu_score - cpu_min) / max(1, cpu_rec - cpu_min)
+            else:
+                cpu_compat = max(0, 50 * cpu_score / cpu_min)
+
+            # RAM compatibility
+            ram_min = req['min_ram_gb']
+            ram_rec = req['recommended_ram_gb']
+            if ram_gb >= ram_rec:
+                ram_compat = 100
+            elif ram_gb >= ram_min:
+                ram_compat = 50 + 50 * (ram_gb - ram_min) / max(1, ram_rec - ram_min)
+            else:
+                ram_compat = max(0, 50 * ram_gb / ram_min)
+
+            # GPU compatibility
+            gpu_min = req['min_gpu_score']
+            gpu_rec = req['recommended_gpu_score']
+            if gpu_score >= gpu_rec:
+                gpu_compat = 100
+            elif gpu_score >= gpu_min:
+                gpu_compat = 50 + 50 * (gpu_score - gpu_min) / max(1, gpu_rec - gpu_min)
+            else:
+                gpu_compat = max(0, 50 * gpu_score / gpu_min) if req['requires_gpu'] else 100
+
+            # Overall compatibility (weighted)
+            if req['requires_gpu']:
+                overall = cpu_compat * 0.3 + ram_compat * 0.3 + gpu_compat * 0.4
+            else:
+                overall = cpu_compat * 0.4 + ram_compat * 0.4 + gpu_compat * 0.2
+
+            # Determine verdict
+            if overall >= 80:
+                verdict = "Отлично"
+                verdict_color = "#a6e3a1"
+            elif overall >= 60:
+                verdict = "Достаточно"
+                verdict_color = "#f9e2af"
+            elif overall >= 40:
+                verdict = "Ниже рекомендуемого"
+                verdict_color = "#fab387"
+            else:
+                verdict = "Не рекомендуется"
+                verdict_color = "#f38ba8"
+
+            compatibility[de_id] = {
+                'label': req['label'],
+                'type': req['type'],
+                'overall_percent': round(overall),
+                'cpu_percent': round(cpu_compat),
+                'ram_percent': round(ram_compat),
+                'gpu_percent': round(gpu_compat),
+                'verdict': verdict,
+                'verdict_color': verdict_color,
+                'notes': req['notes'],
+                'min_cpu_score': req['min_cpu_score'],
+                'rec_cpu_score': req['recommended_cpu_score'],
+                'min_ram_gb': req['min_ram_gb'],
+                'rec_ram_gb': req['recommended_ram_gb'],
+                'min_gpu_score': req['min_gpu_score'],
+                'rec_gpu_score': req['recommended_gpu_score'],
+                'requires_gpu': req['requires_gpu']
+            }
+
+        return compatibility
 
 
 class HardwareCheckWidget(QWidget):
@@ -326,7 +483,8 @@ class HardwareCheckWidget(QWidget):
 
         # Subtitle
         subtitle = QLabel(
-            "Analyzing your system hardware to provide optimal installation recommendations."
+            "Analyzing your system hardware to provide optimal installation recommendations "
+            "for each desktop environment and window manager."
         )
         subtitle.setObjectName("moduleDescription")
         subtitle.setWordWrap(True)
@@ -334,7 +492,7 @@ class HardwareCheckWidget(QWidget):
 
         # Progress bar (shown during detection)
         self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 0)  # Indeterminate
+        self.progress_bar.setRange(0, 0)
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(4)
         layout.addWidget(self.progress_bar)
@@ -355,6 +513,11 @@ class HardwareCheckWidget(QWidget):
         self.overall_layout.addWidget(self.overall_label)
         self.results_layout.addWidget(self.overall_frame)
 
+        # Tabbed compatibility view
+        self.compat_tabs = QTabWidget()
+        self.compat_tabs.setDocumentMode(True)
+        self.results_layout.addWidget(self.compat_tabs)
+
         # Hardware detail sections
         self.cpu_group = self.create_detail_group("CPU", "cpu")
         self.memory_group = self.create_detail_group("Memory", "memory")
@@ -366,14 +529,6 @@ class HardwareCheckWidget(QWidget):
         self.results_layout.addWidget(self.gpu_group)
         self.results_layout.addWidget(self.disk_group)
 
-        # Recommendations
-        self.recommendations_group = QGroupBox("Recommendations")
-        self.recommendations_layout = QVBoxLayout(self.recommendations_group)
-        self.recommendations_label = QLabel()
-        self.recommendations_label.setWordWrap(True)
-        self.recommendations_layout.addWidget(self.recommendations_label)
-        self.results_layout.addWidget(self.recommendations_group)
-
         layout.addStretch()
 
     def create_detail_group(self, title: str, key: str) -> QGroupBox:
@@ -382,7 +537,6 @@ class HardwareCheckWidget(QWidget):
         layout.setSpacing(8)
         layout.setColumnStretch(1, 1)
 
-        # Create labels for each property
         labels = {}
         row = 0
         for prop in ['model', 'cores', 'threads', 'frequency', 'vendor', 'score',
@@ -445,8 +599,8 @@ class HardwareCheckWidget(QWidget):
         # Update Disks
         self.update_disks()
 
-        # Update Recommendations
-        self.update_recommendations()
+        # Update Compatibility tabs
+        self.update_compatibility_tabs()
 
     def update_group(self, group: QGroupBox, data: dict):
         labels = group.property("labels")
@@ -475,73 +629,134 @@ class HardwareCheckWidget(QWidget):
 
         self.disk_list_label.setText(html)
 
+    def update_compatibility_tabs(self):
+        compat = self.hw_info.get('compatibility', {})
+        if not compat:
+            return
+
+        # Clear existing tabs
+        self.compat_tabs.clear()
+
+        # Sort by compatibility (best first)
+        sorted_compat = sorted(
+            compat.items(),
+            key=lambda x: x[1]['overall_percent'],
+            reverse=True
+        )
+
+        for de_id, info in sorted_compat:
+            tab = self.create_compat_tab(de_id, info)
+            self.compat_tabs.addTab(tab, info['label'])
+
+    def create_compat_tab(self, de_id: str, info: Dict) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setSpacing(12)
+        layout.setContentsMargins(16, 16, 16, 16)
+
+        # Verdict banner
+        verdict_frame = QFrame()
+        verdict_frame.setFrameStyle(QFrame.StyledPanel)
+        verdict_frame.setStyleSheet(f"""
+            QFrame {{
+                background-color: {info['verdict_color']};
+                border-radius: 8px;
+                color: #1e1e2e;
+            }}
+        """)
+        verdict_layout = QHBoxLayout(verdict_frame)
+        verdict_label = QLabel(
+            f"<b>Вердикт: {info['verdict']}</b> — "
+            f"Совместимость: {info['overall_percent']}%"
+        )
+        verdict_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        verdict_layout.addWidget(verdict_label)
+        layout.addWidget(verdict_frame)
+
+        # Details grid
+        details_frame = QFrame()
+        details_frame.setFrameStyle(QFrame.StyledPanel)
+        details_frame.setStyleSheet("""
+            QFrame {
+                background-color: #313244;
+                border: 1px solid #45475a;
+                border-radius: 8px;
+            }
+        """)
+        details_layout = QGridLayout(details_frame)
+        details_layout.setSpacing(8)
+        details_layout.setContentsMargins(16, 16, 16, 16)
+
+        # CPU
+        details_layout.addWidget(QLabel("<b>CPU:</b>"), 0, 0)
+        cpu_label = QLabel(
+            f"Ваш счет: {self.hw_info.get('cpu', {}).get('score', 0)} | "
+            f"Мин: {info['min_cpu_score']} | Реком: {info['rec_cpu_score']} | "
+            f"Соответствие: {info['cpu_percent']}%"
+        )
+        cpu_label.setStyleSheet(f"color: {self.get_score_color(info['cpu_percent'])};")
+        details_layout.addWidget(cpu_label, 0, 1)
+
+        # RAM
+        details_layout.addWidget(QLabel("<b>RAM:</b>"), 1, 0)
+        ram_gb = self.hw_info.get('memory', {}).get('total_gb', 0)
+        ram_label = QLabel(
+            f"Установлено: {ram_gb} ГБ | "
+            f"Мин: {info['min_ram_gb']} ГБ | Реком: {info['rec_ram_gb']} ГБ | "
+            f"Соответствие: {info['ram_percent']}%"
+        )
+        ram_label.setStyleSheet(f"color: {self.get_score_color(info['ram_percent'])};")
+        details_layout.addWidget(ram_label, 1, 1)
+
+        # GPU
+        details_layout.addWidget(QLabel("<b>GPU:</b>"), 2, 0)
+        gpu_score = self.hw_info.get('gpu', {}).get('score', 0)
+        gpu_label = QLabel(
+            f"Ваш счет: {gpu_score} | "
+            f"Мин: {info['min_gpu_score']} | Реком: {info['rec_gpu_score']} | "
+            f"Соответствие: {info['gpu_percent']}%"
+        )
+        gpu_label.setStyleSheet(f"color: {self.get_score_color(info['gpu_percent'])};")
+        details_layout.addWidget(gpu_label, 2, 1)
+
+        layout.addWidget(details_frame)
+
+        # Notes
+        notes_label = QLabel(f"<i>{info['notes']}</i>")
+        notes_label.setStyleSheet("color: #a6adc8; font-size: 12px;")
+        notes_label.setWordWrap(True)
+        layout.addWidget(notes_label)
+
+        layout.addStretch()
+        return widget
+
     def calculate_overall_score(self) -> int:
         cpu_score = self.hw_info.get('cpu', {}).get('score', 0)
         mem_score = self.hw_info.get('memory', {}).get('score', 0)
         gpu_score = self.hw_info.get('gpu', {}).get('score', 0)
-
-        # Weighted average
         overall = (cpu_score * 0.3 + mem_score * 0.4 + gpu_score * 0.3)
         return round(overall)
 
     def get_score_color(self, score: int) -> str:
         if score >= 80:
-            return "#a6e3a1"  # Green
+            return "#a6e3a1"
         elif score >= 60:
-            return "#f9e2af"  # Yellow
+            return "#f9e2af"
         elif score >= 40:
-            return "#fab387"  # Orange
+            return "#fab387"
         else:
-            return "#f38ba8"  # Red
-
-    def update_recommendations(self):
-        overall_score = self.calculate_overall_score()
-        cpu = self.hw_info.get('cpu', {})
-        memory = self.hw_info.get('memory', {})
-        gpu = self.hw_info.get('gpu', {})
-
-        recommendations = []
-
-        # Overall recommendation
-        if overall_score >= 80:
-            recommendations.append("✅ <b>Excellent hardware</b> - Suitable for all desktop environments including KDE Plasma with full effects.")
-        elif overall_score >= 60:
-            recommendations.append("✅ <b>Good hardware</b> - KDE Plasma will run well. Consider disabling heavy effects for better performance.")
-        elif overall_score >= 40:
-            recommendations.append("⚠️ <b>Moderate hardware</b> - Recommended: XFCE or Wayland compositors (Hyprland, Niri) for better performance.")
-        else:
-            recommendations.append("❌ <b>Limited hardware</b> - Strongly recommended: Lightweight Wayland compositors (Hyprland, Niri) or XFCE.")
-
-        # Specific recommendations
-        if memory.get('total_gb', 0) < 8:
-            recommendations.append("💾 <b>Low RAM detected</b> - Consider enabling swap with hibernation support. Lightweight DE/WM highly recommended.")
-
-        if gpu.get('is_nvidia'):
-            recommendations.append("🎮 <b>NVIDIA GPU detected</b> - Proprietary drivers will be installed automatically. Ensure 'nvidia-dkms' is selected for kernel module rebuilds.")
-
-        if gpu.get('is_intel') and not gpu.get('is_nvidia') and not gpu.get('is_amd'):
-            recommendations.append("📊 <b>Intel integrated graphics</b> - Open drivers work out of the box. Good for all DEs but limited gaming performance.")
-
-        if self.hw_info.get('system', {}).get('is_virtual'):
-            vtype = self.hw_info['system'].get('virtual_type', 'unknown')
-            recommendations.append(f"🖥️ <b>Virtual machine detected ({vtype})</b> - Install guest additions/spice tools for better integration. Use XFCE or lightweight WM for best performance.")
-
-        self.recommendations_label.setText("<br><br>".join(recommendations))
+            return "#f38ba8"
 
 
 class HardwareCheckModule(Module):
-    """Calamares module for hardware checking"""
-
     def __init__(self):
         super().__init__()
         self.widget = None
 
     def init(self):
-        """Initialize module"""
         return True
 
     def createWidget(self):
-        """Create the widget"""
         self.widget = HardwareCheckWidget()
         return self.widget
 
