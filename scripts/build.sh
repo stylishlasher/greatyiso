@@ -29,8 +29,6 @@ REPO_NAME="greatyiso"
 GPG_KEY=""  # Set to your GPG key ID for signing
 ARCH_MIRROR="https://geo.mirror.pkgbuild.com"
 BOOTSTRAP_URL="${ARCH_MIRROR}/iso/latest/archlinux-bootstrap-x86_64.tar.zst"
-CACHYOS_REPO_URL="https://mirror.cachyos.org/repo/\$arch/\$repo"
-CACHYOS_KEY_ID="F3B607488DB35A47"
 
 log_info() {
     echo -e "${BLUE}[INFO]${NC} $*"
@@ -53,7 +51,7 @@ in_arch_chroot() {
     [[ -f /etc/arch-release ]] || grep -q "Arch Linux" /etc/os-release 2>/dev/null
 }
 
-# Setup Arch bootstrap environment with proper arch-chroot support
+# Setup Arch bootstrap environment - simple and standard using arch-chroot
 setup_arch_bootstrap() {
     log_info "Setting up Arch Linux bootstrap environment..."
 
@@ -98,11 +96,6 @@ setup_arch_bootstrap() {
     # Disable CheckSpace in pacman.conf to avoid mountpoint errors
     sed -i 's/^CheckSpace/#CheckSpace/' "$ROOT_DIR/etc/pacman.conf"
 
-    # Copy project files to bootstrap
-    log_info "Copying project files to bootstrap..."
-    mkdir -p "$ROOT_DIR/greatyiso"
-    rsync -a --exclude='build' --exclude='upstream/.git' "${PROJECT_ROOT}/" "$ROOT_DIR/greatyiso/"
-
     # Configure pacman mirrorlist in bootstrap
     log_info "Configuring pacman mirrorlist..."
     cat > "$ROOT_DIR/etc/pacman.d/mirrorlist" <<EOF
@@ -115,6 +108,26 @@ EOF
     log_info "Adding CachyOS binary repository for linux-cachyos..."
     cat > "$ROOT_DIR/etc/pacman.d/cachyos-mirrorlist" <<EOF
 Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+EOF
+
+    cat >> "$ROOT_DIR/etc/pacman.conf" <<EOF
+
+[cachyos]
+Include = /etc/pacman.d/cachyos-mirrorlist
+SigLevel = Required DatabaseOptional
+EOF
+
+    # Copy resolv.conf for network access in chroot
+    cp /etc/resolv.conf "$ROOT_DIR/etc/resolv.conf"
+
+    # Initialize pacman keyring INSIDE chroot
+    log_info "Initializing pacman keyring inside chroot..."
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --init
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --populate archlinux
+
+    # Add CachyOS binary repository for linux-cachyos (avoids kernel compilation!)
+    log_info "Adding CachyOS binary repository for linux-cachyos..."
+    cat > "$ROOT_DIR/etc/pacman.d/cachyos-mirrorlist" <<EOF
 Server = https://mirror.cachyos.org/repo/\$arch/\$repo
 EOF
 
@@ -127,13 +140,8 @@ EOF
 
     # Import CachyOS signing key
     log_info "Importing CachyOS signing key..."
-    "$ROOT_DIR/usr/bin/pacman-key" --config "$ROOT_DIR/etc/pacman.conf" --root "$ROOT_DIR" --recv-keys F3B607488DB35A47
-    "$ROOT_DIR/usr/bin/pacman-key" --config "$ROOT_DIR/etc/pacman.conf" --root "$ROOT_DIR" --lsign-key F3B607488DB35A47
-
-    # Initialize pacman keyring
-    log_info "Initializing pacman keyring..."
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --init
-    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --populate archlinux
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+    "$ROOT_DIR/usr/bin/arch-chroot" "$ROOT_DIR" pacman-key --lsign-key F3B607488DB35A47
 
     # Update bootstrap
     log_info "Updating bootstrap packages..."
