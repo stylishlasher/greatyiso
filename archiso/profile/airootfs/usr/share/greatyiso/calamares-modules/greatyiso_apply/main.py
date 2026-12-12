@@ -42,6 +42,64 @@ def _tp(*parts):
     return os.path.join(_target_root(), *parts)
 
 
+def _run_target(cmd):
+    """Run command in target and return (rc, stdout, stderr)."""
+    root = _target_root()
+    if not root:
+        return (1, "", "No rootMountPoint")
+    full = ["chroot", root] + cmd
+    proc = subprocess.run(full, capture_output=True, text=True)
+    return (proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip())
+
+
+def _target_pkg_installed(pkg):
+    rc, out, _err = _run_target(["pacman", "-Qq", pkg])
+    return rc == 0 and out.strip() == pkg
+
+
+def ensure_target_pacman_ready():
+    """Initialize pacman keyring in target and refresh sync DB if possible."""
+    root = _target_root()
+    if not root:
+        libcalamares.utils.warning("Skipping pacman init: no rootMountPoint")
+        return
+
+    gnupg_dir = os.path.join(root, "etc/pacman.d/gnupg")
+    try:
+        os.makedirs(gnupg_dir, exist_ok=True)
+    except Exception as e:
+        libcalamares.utils.warning("Failed to create {}: {}".format(gnupg_dir, e))
+
+    # pacman-key may fail in some environments; warn and continue
+    rc, out, err = _run_target(["pacman-key", "--init"])
+    if rc != 0:
+        libcalamares.utils.warning("pacman-key --init failed (continuing): {} {}".format(out, err))
+    else:
+        libcalamares.utils.debug("pacman-key --init completed in target")
+
+    rc, out, err = _run_target(["pacman-key", "--populate", "archlinux"])
+    if rc != 0:
+        libcalamares.utils.warning("pacman-key --populate archlinux failed (continuing): {} {}".format(out, err))
+    else:
+        libcalamares.utils.debug("pacman-key --populate archlinux completed in target")
+
+    # Populate cachyos keys only if keyring exists in target
+    cachyos_keyring = os.path.join(root, "usr/share/pacman/keyrings/cachyos.gpg")
+    if os.path.exists(cachyos_keyring):
+        rc, out, err = _run_target(["pacman-key", "--populate", "cachyos"])
+        if rc != 0:
+            libcalamares.utils.warning("pacman-key --populate cachyos failed (continuing): {} {}".format(out, err))
+        else:
+            libcalamares.utils.debug("pacman-key --populate cachyos completed in target")
+
+    # Refresh package databases if network is available; failure should not abort install
+    rc, out, err = _run_target(["pacman", "-Sy", "--noconfirm"])
+    if rc != 0:
+        libcalamares.utils.warning("pacman -Sy failed (continuing, offline or repo issue): {} {}".format(out, err))
+    else:
+        libcalamares.utils.debug("pacman -Sy completed in target")
+
+
 def run():
     """Main entry point for the job module"""
     config_path = "/tmp/greatyiso-config.json"
@@ -54,6 +112,9 @@ def run():
         config = json.load(f)
 
     libcalamares.utils.debug("Applying GreatyISO configuration: {}".format(config))
+
+    # Ensure pacman keyring is initialized in target before any pacman operations
+    ensure_target_pacman_ready()
 
     # Apply each section
     apply_kernels(config)
@@ -75,13 +136,22 @@ def run():
 
 def apply_kernels(config):
     """Install selected kernels and set default in GRUB"""
-    kernels = config.get("kernels", ["linux"])
-    default_kernel = config.get("default_kernel", "linux")
+    kernels = config.get("kernels", ["linux"]) or ["linux"]
+    default_kernel = config.get("default_kernel", "linux") or "linux"
 
-    # Install kernels
+    # Install kernels (linux is usually already present in unpacked airootfs)
     for kernel in kernels:
+        if not isinstance(kernel, str) or not kernel:
+            continue
+        if _target_pkg_installed(kernel):
+            libcalamares.utils.debug("Kernel already installed, skipping: {}".format(kernel))
+            continue
         libcalamares.utils.debug("Installing kernel: {}".format(kernel))
-        check_target_env_call(["pacman", "-S", "--noconfirm", kernel])
+        try:
+            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", kernel])
+        except Exception as e:
+            # Optional kernels (e.g. linux-cachyos) may be unavailable offline; do not fail install
+            libcalamares.utils.warning("Failed to install kernel {} (continuing): {}".format(kernel, e))
 
     # Set default kernel in GRUB
     grub_default = _tp("etc/default/grub")
@@ -116,8 +186,17 @@ def apply_nvidia(config):
         elif kernel == "linux-zen":
             packages.append("linux-zen-headers")
 
-    libcalamares.utils.debug("Installing NVIDIA driver: {} with packages: {}".format(driver, packages))
-    check_target_env_call(["pacman", "-S", "--noconfirm"] + packages)
+    packages = list(dict.fromkeys(packages))
+    # Skip packages already installed to reduce failures/offline issues
+    to_install = [p for p in packages if not _target_pkg_installed(p)]
+    if not to_install:
+        libcalamares.utils.debug("NVIDIA packages already installed, skipping pacman install")
+    else:
+        libcalamares.utils.debug("Installing NVIDIA driver: {} with packages: {}".format(driver, to_install))
+        try:
+            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + to_install)
+        except Exception as e:
+            libcalamares.utils.warning("NVIDIA package install failed (continuing): {}".format(e))
 
     # Add kernel parameters
     grub_file = _tp("etc/default/grub")
@@ -199,10 +278,13 @@ def apply_desktop(config):
             libcalamares.utils.warning("DE/WM package install had errors: {}".format(e))
 
     # Enable display manager
-    if desktop == "kde-plasma":
-        check_target_env_call(["systemctl", "enable", "sddm"])
-    elif desktop == "xfce":
-        check_target_env_call(["systemctl", "enable", "lightdm"])
+    try:
+        if desktop == "kde-plasma":
+            check_target_env_call(["systemctl", "enable", "sddm"])
+        elif desktop == "xfce":
+            check_target_env_call(["systemctl", "enable", "lightdm"])
+    except Exception as e:
+        libcalamares.utils.warning("Failed to enable display manager (continuing): {}".format(e))
 
 
 def apply_terminal(config):
@@ -321,9 +403,12 @@ def apply_shell(config):
         "zsh": "/bin/zsh",
     }
     shell_path = shell_map.get(shell, "/bin/bash")
-    # Change root and live user shell
-    check_target_env_call(["chsh", "-s", shell_path, "root"])
-    check_target_env_call(["chsh", "-s", shell_path, "live"])
+    # Change root and live user shell (best-effort)
+    for user in ("root", "live"):
+        try:
+            check_target_env_call(["chsh", "-s", shell_path, user])
+        except Exception as e:
+            libcalamares.utils.warning("Failed to set shell for {} (continuing): {}".format(user, e))
 
 
 def apply_fastfetch(config):
@@ -337,14 +422,19 @@ def apply_firewall(config):
     fw = config.get("firewall", "ufw")
     enabled = config.get("firewall_enabled", True)
 
-    if fw == "ufw":
-        check_target_env_call(["pacman", "-S", "--noconfirm", "ufw"])
-        if enabled:
-            check_target_env_call(["systemctl", "enable", "ufw"])
-    elif fw == "firewalld":
-        check_target_env_call(["pacman", "-S", "--noconfirm", "firewalld"])
-        if enabled:
-            check_target_env_call(["systemctl", "enable", "firewalld"])
+    try:
+        if fw == "ufw":
+            if not _target_pkg_installed("ufw"):
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "ufw"])
+            if enabled:
+                check_target_env_call(["systemctl", "enable", "ufw"])
+        elif fw == "firewalld":
+            if not _target_pkg_installed("firewalld"):
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "firewalld"])
+            if enabled:
+                check_target_env_call(["systemctl", "enable", "firewalld"])
+    except Exception as e:
+        libcalamares.utils.warning("Firewall setup failed (continuing): {}".format(e))
 
 
 def apply_packages(config):
@@ -411,16 +501,6 @@ def regenerate_initramfs():
         check_target_env_call(["mkinitcpio", "-P"])
     except Exception as e:
         libcalamares.utils.warning("mkinitcpio -P failed: {}".format(e))
-
-
-def _run_target(cmd):
-    """Run command in target and return (rc, stdout, stderr)."""
-    root = _target_root()
-    if not root:
-        return (1, "", "No rootMountPoint")
-    full = ["chroot", root] + cmd
-    proc = subprocess.run(full, capture_output=True, text=True)
-    return (proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip())
 
 
 def install_bootloader():
