@@ -9,6 +9,7 @@ linux
 linux-firmware
 linux-headers
 mkinitcpio-archiso
+arch-install-scripts
 systemd
 systemd-sysvcompat
 
@@ -21,6 +22,7 @@ syslinux
 # Filesystems
 btrfs-progs
 dosfstools
+mtools
 e2fsprogs
 f2fs-tools
 jfsutils
@@ -33,6 +35,7 @@ cryptsetup
 lvm2
 mdadm
 util-linux
+squashfs-tools
 
 # Network
 networkmanager
