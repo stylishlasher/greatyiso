@@ -1,0 +1,64 @@
+# Maintainer: Illia Miroshnichenko <illia@miroshnichenko.dev>
+# Based on calamares from Arch Linux
+# This package is part of GreatyISO and is licensed under GPL-3.0-or-later
+
+pkgname=calamares
+pkgver=3.3.14
+pkgrel=1
+pkgdesc='Distribution-independent installer framework'
+arch=('x86_64')
+url='https://github.com/calamares/calamares'
+license=('GPL-3.0-or-later')
+depends=(
+    'kconfig'
+    'kcoreaddons'
+    'kiconthemes'
+    'ki18n'
+    'kio'
+    'solid'
+    'yaml-cpp'
+    'kpmcore'
+    'parted'
+    'polkit-qt6'
+    'qt6-base'
+    'python'
+    'python-jsonschema'
+    'python-requests'
+    'qt6-svg'
+    'qt6-webengine'
+    'yaml-cpp'
+)
+makedepends=(
+    'cmake'
+    'extra-cmake-modules'
+    'git'
+    'ninja'
+    'python'
+    'python-sphinx'
+    'qt6-tools'
+)
+optdepends=(
+    'python-efiboot: for efiboot module'
+    'python-dbus: for DBus module'
+)
+provides=('calamares')
+conflicts=('calamares-git' 'cachyos-calamares-qt6-grub')
+source=("git+https://github.com/calamares/calamares.git#tag=v${pkgver}")
+sha256sums=('SKIP')
+
+build() {
+    cmake -B build -S "${srcdir}/${pkgname}" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DWITH_QT6=ON \
+        -DWITH_PYTHON=ON \
+        -DWITH_PYQT6=ON \
+        -DSKIP_MODULES="webview interactiveterminal oemid" \
+        -GNinja
+    cmake --build build
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+}

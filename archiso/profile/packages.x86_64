@@ -298,8 +298,8 @@ serpantinum-core
 # quickshell is provided by CachyOS binary repo as quickshell-git
 quickshell-git
 
-# Calamares (from CachyOS repo)
-cachyos-calamares-qt6-grub
+# Calamares (built from source)
+calamares
 
 # Additional utilities
 reflector

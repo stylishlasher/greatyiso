@@ -232,11 +232,12 @@ EOF
 build_all_packages() {
     log_info "Building all packages in Arch chroot..."
 
-    # Build dependencies first (serpantinum components)
+    # Build dependencies first (serpantinum components + calamares)
     local deps=(
         "serpantinum-core"
         "serpantinum-gamma"
         "serpantinum-audio"
+        "calamares"
     )
 
     # Independent packages (yay built from source, bibata-cursor-theme from CachyOS repo)
