@@ -597,6 +597,54 @@ def _grub_cfg_has_menuentry(path):
         return False
 
 
+def _set_or_append_kv(lines, key, value, quote=True):
+    rendered = f'{key}="{value}"' if quote else f'{key}={value}'
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith(key + "=") or stripped.startswith("#" + key + "="):
+            lines[i] = rendered
+            return
+    lines.append(rendered)
+
+
+def configure_grub_defaults(root):
+    """Configure graphical GRUB defaults in target /etc/default/grub."""
+    grub_default = os.path.join(root, "etc/default/grub")
+    if not os.path.exists(grub_default):
+        libcalamares.utils.warning("Cannot configure GRUB defaults, missing: {}".format(grub_default))
+        return
+
+    try:
+        with open(grub_default, "r", errors="ignore") as f:
+            lines = f.read().splitlines()
+    except Exception as e:
+        libcalamares.utils.warning("Failed to read {}: {}".format(grub_default, e))
+        return
+
+    # Ensure graphical mode (disable console terminal output if present)
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped == 'GRUB_TERMINAL_OUTPUT="console"' or stripped == "GRUB_TERMINAL_OUTPUT=console":
+            lines[i] = '#GRUB_TERMINAL_OUTPUT="console"'
+
+    _set_or_append_kv(lines, "GRUB_TERMINAL_OUTPUT", "gfxterm")
+    _set_or_append_kv(lines, "GRUB_GFXMODE", "1920x1080x32,1280x720x32,auto")
+    _set_or_append_kv(lines, "GRUB_GFXPAYLOAD_LINUX", "keep")
+
+    theme_path = "/boot/grub/themes/greatyiso/theme.txt"
+    if os.path.exists(os.path.join(root, "boot/grub/themes/greatyiso/theme.txt")):
+        _set_or_append_kv(lines, "GRUB_THEME", theme_path)
+    else:
+        libcalamares.utils.warning("GRUB theme not found in target, skipping GRUB_THEME: {}".format(theme_path))
+
+    try:
+        with open(grub_default, "w") as f:
+            f.write("\n".join(lines).rstrip() + "\n")
+        libcalamares.utils.debug("Configured graphical GRUB defaults in {}".format(grub_default))
+    except Exception as e:
+        libcalamares.utils.warning("Failed to write {}: {}".format(grub_default, e))
+
+
 def install_bootloader():
     """Install GRUB for BIOS/UEFI and regenerate grub.cfg."""
     root = _target_root()
@@ -617,6 +665,7 @@ def install_bootloader():
                 libcalamares.utils.warning("mkinitcpio retry failed: {}".format(e))
 
         os.makedirs(os.path.join(root, "boot/grub"), exist_ok=True)
+        configure_grub_defaults(root)
 
         # Generate grub.cfg BEFORE grub-install so BIOS systems still get a config
         rc, out, err = _run_target(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])

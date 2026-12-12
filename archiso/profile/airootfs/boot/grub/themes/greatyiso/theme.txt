@@ -1,0 +1,54 @@
+# GreatyISO GRUB theme
+title-text: "GreatyISO"
+title-font: "DejaVu Sans Bold 24"
+title-color: "#89b4fa"
+message-font: "DejaVu Sans 14"
+message-color: "#cdd6f4"
+message-bg-color: "#11111b"
+desktop-image: ""
+desktop-color: "#11111b"
+terminal-font: "Terminus 14"
+terminal-box: "terminal_*.png"
+
++ boot_menu {
+  left = 10%
+  width = 80%
+  top = 20%
+  height = 55%
+  item_font = "DejaVu Sans 16"
+  item_color = "#cdd6f4"
+  selected_item_font = "DejaVu Sans Bold 16"
+  selected_item_color = "#11111b"
+  selected_item_pixmap_style = "select_*.png"
+  item_height = 32
+  item_padding = 10
+  item_spacing = 8
+  icon_width = 0
+  icon_height = 0
+  scrollbar = true
+  scrollbar_width = 10
+  scrollbar_thumb = "scrollbar_thumb_*.png"
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 10%
+  width = 80%
+  top = 82%
+  height = 24
+  text = "Booting in %d seconds"
+  font = "DejaVu Sans 14"
+  text_color = "#cdd6f4"
+  bar_style = "progress_bar_*.png"
+  highlight_style = "progress_highlight_*.png"
+}
+
++ label {
+  left = 10%
+  width = 80%
+  top = 88%
+  align = "center"
+  text = "Use ↑/↓ to select, Enter to boot"
+  font = "DejaVu Sans 12"
+  color = "#7f849c"
+}
