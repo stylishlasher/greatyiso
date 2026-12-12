@@ -327,66 +327,12 @@ EOF
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.db.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.files.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
 
-    # Pre-download DE/WM packages into airootfs pacman cache so Calamares can install
-    # selected environments offline (sway/hyprland/niri/xfce/mangowm/umbriel/etc).
-    log_info "Pre-downloading DE/WM packages into ISO pacman cache (best-effort)..."
-    run_in_chroot "mkdir -p /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg"
-    cat > "${BOOTSTRAP_DIR}/root.x86_64/tmp/greatyiso-de-cache.txt" <<'PKGS'
-sway
-swaybg
-swayidle
-swaylock
-waybar
-foot
-wofi
-fuzzel
-grim
-slurp
-wl-clipboard
-mako
-polkit-gnome
-xorg-xwayland
-xdg-desktop-portal-wlr
-xdg-desktop-portal-gtk
-qt5-wayland
-qt6-wayland
-hyprland
-hyprpaper
-hyprlock
-hypridle
-xdg-desktop-portal-hyprland
-rofi-wayland
-niri
-xfce4
-xfce4-goodies
-lightdm
-lightdm-gtk-greeter
-xorg-server
-xorg-xinit
-plasma-meta
-konsole
-dolphin
-kate
-kde-system-meta
-sddm
-mangowm
-umbriel
-pipewire
-wireplumber
-libnotify
-brightnessctl
-playerctl
-pamixer
-cliphist
-xdg-desktop-portal
-quickshell-git
-quickshell
-serpantinum
-serpantinum-core
-serpantinum-gamma
-serpantinum-audio
-PKGS
-    run_in_chroot "while IFS= read -r pkg; do [ -z \"\$pkg\" ] && continue; pacman -Sw --noconfirm --cachedir /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg \"\$pkg\" || echo \"[WARN] Could not predownload: \$pkg\"; done < /tmp/greatyiso-de-cache.txt" || true
+    # Local repo (build/repo) already contains DE/WM packages from build_iso stage.
+    # Copy it to airootfs/opt/greatyiso-repo/ for offline install capability.
+    log_info "Copying local repo to airootfs/opt/greatyiso-repo/..."
+    run_in_chroot "mkdir -p /greatyiso/archiso/profile/airootfs/opt/greatyiso-repo"
+    run_in_chroot "cp -a /greatyiso/build/repo/* /greatyiso/archiso/profile/airootfs/opt/greatyiso-repo/" 2>/dev/null || true
+    log_success "Local repo copied to airootfs/opt/greatyiso-repo/" || true
 
     log_success "Archiso profile prepared"
 }
@@ -412,7 +358,9 @@ build_iso() {
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.db.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
     run_in_chroot "cp /greatyiso/build/repo/${REPO_NAME}.files.tar.gz /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg/" 2>/dev/null || true
 
-    # Pre-download DE/WM packages for offline install
+    # Download DE/WM packages into our LOCAL REPO (build/repo) so they persist in ISO
+    # and can be used by greatyiso_apply for offline installation.
+    log_info "Downloading DE/WM packages into local repo (build/repo) for offline use..."
     cat > "${BOOTSTRAP_DIR}/root.x86_64/tmp/greatyiso-de-cache.txt" <<'PKGS'
 sway
 swaybg
@@ -467,8 +415,23 @@ serpantinum
 serpantinum-core
 serpantinum-gamma
 serpantinum-audio
+linux
+linux-headers
+linux-cachyos
+linux-cachyos-headers
+linux-lts
+linux-lts-headers
+linux-zen
+linux-zen-headers
 PKGS
-    run_in_chroot "while IFS= read -r pkg; do [ -z \"\$pkg\" ] && continue; pacman -Sw --noconfirm --cachedir /greatyiso/archiso/profile/airootfs/var/cache/pacman/pkg \"\$pkg\" || echo \"[WARN] Could not predownload: \$pkg\"; done < /tmp/greatyiso-de-cache.txt" || true
+    run_in_chroot "mkdir -p /greatyiso/build/repo"
+    run_in_chroot "while IFS= read -r pkg; do [ -z \"\$pkg\" ] && continue; pacman -Sw --noconfirm --cachedir /greatyiso/build/repo \"\$pkg\" || echo \"[WARN] Could not predownload: \$pkg\"; done < /tmp/greatyiso-de-cache.txt" || true
+    # Register packages in local repo DB
+    run_in_chroot "cd /greatyiso/build/repo && repo-add ${REPO_NAME}.db.tar.gz *.pkg.tar.zst" || true
+    # Copy local repo to airootfs/opt/ (mkarchiso does NOT clean /opt)
+    run_in_chroot "mkdir -p /greatyiso/archiso/profile/airootfs/opt/greatyiso-repo"
+    run_in_chroot "cp -a /greatyiso/build/repo/* /greatyiso/archiso/profile/airootfs/opt/greatyiso-repo/" || true
+    log_success "Local repo with DE/WM packages copied to airootfs/opt/greatyiso-repo/"
 
     # Copy our mkinitcpio.conf to bootstrap's /etc/mkinitcpio.conf so mkarchiso uses our hooks
     run_in_chroot "cp /greatyiso/archiso/profile/airootfs/etc/mkinitcpio.conf /etc/mkinitcpio.conf"

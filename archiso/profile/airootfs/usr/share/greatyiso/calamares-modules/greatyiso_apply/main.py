@@ -227,11 +227,13 @@ def apply_kernels(config):
             libcalamares.utils.warning("Kernel package {} installed but {} missing; will ensure/copy file".format(kernel, target_kernel_path))
             continue
         libcalamares.utils.debug("Installing kernel: {}".format(kernel))
-        try:
-            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", kernel])
-        except Exception as e:
-            # Optional kernels (e.g. linux-cachyos) may be unavailable offline; do not fail install
-            libcalamares.utils.warning("Failed to install kernel {} (continuing): {}".format(kernel, e))
+        def _install_kernel(has_repo):
+            try:
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", kernel])
+            except Exception as e:
+                # Optional kernels (e.g. linux-cachyos) may be unavailable offline; do not fail install
+                libcalamares.utils.warning("Failed to install kernel {} (continuing): {}".format(kernel, e))
+        _with_offline_repo(_target_root(), _install_kernel)
 
     # Ensure kernel files/initramfs exist even when package was "already installed"
     try:
@@ -279,10 +281,12 @@ def apply_nvidia(config):
         libcalamares.utils.debug("NVIDIA packages already installed, skipping pacman install")
     else:
         libcalamares.utils.debug("Installing NVIDIA driver: {} with packages: {}".format(driver, to_install))
-        try:
-            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + to_install)
-        except Exception as e:
-            libcalamares.utils.warning("NVIDIA package install failed (continuing): {}".format(e))
+        def _install_nvidia(has_repo):
+            try:
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + to_install)
+            except Exception as e:
+                libcalamares.utils.warning("NVIDIA package install failed (continuing): {}".format(e))
+        _with_offline_repo(_target_root(), _install_nvidia)
 
     # Add kernel parameters
     grub_file = _tp("etc/default/grub")
@@ -364,10 +368,12 @@ def apply_desktop(config):
     if packages:
         packages = list(dict.fromkeys(packages))
         libcalamares.utils.debug("Installing DE/WM packages: {}".format(packages))
-        try:
-            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
-        except Exception as e:
-            libcalamares.utils.warning("DE/WM package install had errors: {}".format(e))
+        def _install_pkgs(has_repo):
+            try:
+                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
+            except Exception as e:
+                libcalamares.utils.warning("DE/WM package install had errors: {}".format(e))
+        _with_offline_repo(_target_root(), _install_pkgs)
 
     # Deploy Serpantinum configs for Wayland compositors to target users
     if serpantinum and desktop in ("sway", "hyprland", "niri", "mangowm", "umbriel"):
@@ -609,19 +615,21 @@ def apply_firewall(config):
     fw = config.get("firewall", "ufw")
     enabled = config.get("firewall_enabled", True)
 
-    try:
-        if fw == "ufw":
-            if not _target_pkg_installed("ufw"):
-                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "ufw"])
-            if enabled:
-                check_target_env_call(["systemctl", "enable", "ufw"])
-        elif fw == "firewalld":
-            if not _target_pkg_installed("firewalld"):
-                check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "firewalld"])
-            if enabled:
-                check_target_env_call(["systemctl", "enable", "firewalld"])
-    except Exception as e:
-        libcalamares.utils.warning("Firewall setup failed (continuing): {}".format(e))
+    def _install_fw(has_repo):
+        try:
+            if fw == "ufw":
+                if not _target_pkg_installed("ufw"):
+                    check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "ufw"])
+                if enabled:
+                    check_target_env_call(["systemctl", "enable", "ufw"])
+            elif fw == "firewalld":
+                if not _target_pkg_installed("firewalld"):
+                    check_target_env_call(["pacman", "-S", "--noconfirm", "--needed", "firewalld"])
+                if enabled:
+                    check_target_env_call(["systemctl", "enable", "firewalld"])
+        except Exception as e:
+            libcalamares.utils.warning("Firewall setup failed (continuing): {}".format(e))
+    _with_offline_repo(_target_root(), _install_fw)
 
 
 def apply_packages(config):
@@ -636,10 +644,12 @@ def apply_packages(config):
     packages = list(dict.fromkeys(packages))
     libcalamares.utils.debug("Installing additional packages: {}".format(packages))
     # Don't fail whole install if an optional package is missing
-    try:
-        check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
-    except Exception as e:
-        libcalamares.utils.warning("Some packages failed to install: {}".format(e))
+    def _install_pkgs(has_repo):
+        try:
+            check_target_env_call(["pacman", "-S", "--noconfirm", "--needed"] + packages)
+        except Exception as e:
+            libcalamares.utils.warning("Some packages failed to install: {}".format(e))
+    _with_offline_repo(_target_root(), _install_pkgs)
 
 
 def cleanup_live_configs():
@@ -927,11 +937,8 @@ def configure_grub_defaults(root):
     else:
         libcalamares.utils.warning("Could not determine root UUID for GRUB_CMDLINE_LINUX; leaving existing value")
 
-    theme_path = "/boot/grub/themes/greatyiso/theme.txt"
-    if os.path.exists(os.path.join(root, "boot/grub/themes/greatyiso/theme.txt")):
-        _set_or_append_kv(lines, "GRUB_THEME", theme_path)
-    else:
-        libcalamares.utils.warning("GRUB theme not found in target, skipping GRUB_THEME: {}".format(theme_path))
+    # No custom theme - use clean graphical terminal with high resolution
+    # GRUB_THEME intentionally omitted to avoid grub_strtoull errors
 
     try:
         with open(grub_default, "w") as f:
@@ -939,6 +946,109 @@ def configure_grub_defaults(root):
         libcalamares.utils.debug("Configured GRUB defaults in {} (root_uuid={}, fstype={}, swap_uuid={})".format(grub_default, root_uuid, root_fstype, swap_uuid))
     except Exception as e:
         libcalamares.utils.warning("Failed to write {}: {}".format(grub_default, e))
+
+
+def _offline_repo_path():
+    """Return the path to the offline repo on the live medium."""
+    # The repo is copied to /opt/greatyiso-repo in airootfs
+    # On live boot, it's accessible at /run/archiso/bootmnt/opt/greatyiso-repo
+    # But we need to check multiple possible locations
+    candidates = [
+        "/run/archiso/bootmnt/opt/greatyiso-repo",
+        "/opt/greatyiso-repo",
+    ]
+    for c in candidates:
+        if os.path.isdir(c):
+            # Check if repo DB exists
+            if any(f.endswith(".db.tar.gz") for f in os.listdir(c)):
+                return c
+    return None
+
+
+def _with_offline_repo(root, callback):
+    """Temporarily add offline repo to target pacman.conf and run callback."""
+    repo_path = _offline_repo_path()
+    if not repo_path:
+        libcalamares.utils.debug("Offline repo not found on live medium, skipping")
+        return callback(False)
+
+    # Map live path to target path (we'll bind-mount or copy)
+    # The repo is at /opt/greatyiso-repo in airootfs, which becomes /opt/greatyiso-repo in target
+    target_repo_path = "/opt/greatyiso-repo"
+
+    grub_default = os.path.join(root, "etc/pacman.conf")
+    if not os.path.exists(grub_default):
+        libcalamares.utils.warning("Target pacman.conf not found")
+        return callback(False)
+
+    try:
+        with open(grub_default, "r", errors="ignore") as f:
+            lines = f.read().splitlines()
+    except Exception as e:
+        libcalamares.utils.warning("Failed to read target pacman.conf: {}".format(e))
+        return callback(False)
+
+    # Add offline repo at the TOP (highest priority)
+    repo_conf = [
+        "",
+        "[greatyiso-offline]",
+        "SigLevel = Optional TrustAll",
+        "Server = file://{}".format(target_repo_path),
+        "",
+    ]
+
+    # Insert after first line (usually comments) or at beginning
+    insert_idx = 0
+    for i, line in enumerate(lines):
+        if line.strip() and not line.strip().startswith("#"):
+            insert_idx = i
+            break
+
+    new_lines = lines[:insert_idx] + repo_conf + lines[insert_idx:]
+
+    try:
+        with open(grub_default, "w") as f:
+            f.write("\n".join(new_lines).rstrip() + "\n")
+        libcalamares.utils.debug("Added offline repo to target pacman.conf")
+    except Exception as e:
+        libcalamares.utils.warning("Failed to write target pacman.conf: {}".format(e))
+        return callback(False)
+
+    try:
+        # Sync repo DB
+        _run_target(["pacman", "-Sy", "--noconfirm"])
+    except Exception as e:
+        libcalamares.utils.warning("pacman -Sy failed with offline repo: {}".format(e))
+
+    # Run the callback
+    try:
+        result = callback(True)
+    finally:
+        # Remove offline repo section
+        try:
+            with open(grub_default, "r", errors="ignore") as f:
+                lines = f.read().splitlines()
+            # Remove the added lines
+            cleaned = []
+            skip = False
+            for line in lines:
+                stripped = line.strip()
+                if stripped == "[greatyiso-offline]":
+                    skip = True
+                    continue
+                if skip and stripped.startswith("[") and stripped != "[greatyiso-offline]":
+                    skip = False
+                if not skip:
+                    cleaned.append(line)
+            # Also remove the SigLevel/Server lines if they remain
+            cleaned = [l for l in cleaned if "greatyiso-offline" not in l and "file:///opt/greatyiso-repo" not in l]
+            with open(grub_default, "w") as f:
+                f.write("\n".join(cleaned).rstrip() + "\n")
+            libcalamares.utils.debug("Removed offline repo from target pacman.conf")
+        except Exception as e:
+            libcalamares.utils.warning("Failed to clean up offline repo from pacman.conf: {}".format(e))
+
+    return result
 
 
 def install_bootloader():
