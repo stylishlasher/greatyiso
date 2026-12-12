@@ -192,6 +192,11 @@ class DesktopPage(QWizardPage):
         self.setSubTitle("Select your preferred desktop environment or Wayland compositor")
         layout = QVBoxLayout(self)
 
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        container = QWidget()
+        container_layout = QVBoxLayout(container)
+
         self.environments = [
             ("kde-plasma", "KDE Plasma (Default)", "Feature-rich, customizable DE with modern look", True, False),
             ("xfce", "XFCE", "Lightweight, fast, stable traditional DE", False, False),
@@ -212,7 +217,11 @@ class DesktopPage(QWizardPage):
                 rb.setChecked(True)
             self.group.addButton(rb, i)
             self.radios.append(rb)
-            layout.addWidget(rb)
+            container_layout.addWidget(rb)
+
+        container_layout.addStretch()
+        scroll.setWidget(container)
+        layout.addWidget(scroll)
 
     def validatePage(self):
         selected_id = self.group.checkedId()
@@ -506,6 +515,11 @@ class PackagesPage(QWizardPage):
         self.setSubTitle("Select additional packages to install")
         layout = QVBoxLayout(self)
 
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        container = QWidget()
+        container_layout = QVBoxLayout(container)
+
         self.categories = {
             "communication": [
                 ("telegram-desktop", "Telegram Desktop", True),
@@ -545,7 +559,11 @@ class PackagesPage(QWizardPage):
                 cb.setProperty("pkg_id", pkg_id)
                 self.checks[pkg_id] = cb
                 g_layout.addWidget(cb)
-            layout.addWidget(group)
+            container_layout.addWidget(group)
+
+        container_layout.addStretch()
+        scroll.setWidget(container)
+        layout.addWidget(scroll)
 
     def validatePage(self):
         selected = [pkg for pkg, cb in self.checks.items() if cb.isChecked()]
@@ -572,27 +590,34 @@ class SummaryPage(QWizardPage):
     def initializePage(self):
         # Clear previous
         for i in reversed(range(self.scroll_layout.count())):
-            self.scroll_layout.itemAt(i).widget().setParent(None)
+            wdg = self.scroll_layout.itemAt(i).widget()
+            if wdg:
+                wdg.setParent(None)
 
         w = self.wizard()
-        hw = w.property("hardware")
-        de = w.property("desktop")
-        kernels = w.property("kernels")
-        default_kernel = w.property("default_kernel")
+        hw = w.property("hardware") or {}
+        de = w.property("desktop") or "kde-plasma"
+        kernels = w.property("kernels") or ["linux"]
+        default_kernel = w.property("default_kernel") or "linux"
         nvidia = w.property("nvidia_driver")
-        terminal = w.property("terminal")
-        cursor = w.property("cursor")
-        refresh = w.property("refresh_rate")
-        shell = w.property("shell")
-        logo = w.property("fastfetch_logo")
-        fw = w.property("firewall")
+        terminal = w.property("terminal") or "foot"
+        cursor = w.property("cursor") or "Bibata-Modern-Ice"
+        refresh = w.property("refresh_rate") or "max"
+        shell = w.property("shell") or "bash"
+        logo = w.property("fastfetch_logo") or "arch"
+        fw = w.property("firewall") or "ufw"
         fw_en = w.property("firewall_enabled")
-        pkgs = w.property("packages")
+        pkgs = w.property("packages") or []
         serp = w.property("serpantinum")
 
+        cpu = hw.get("cpu", {}).get("model", "Unknown")
+        cores = hw.get("cpu", {}).get("cores", "?")
+        mem = hw.get("memory", {}).get("total_gb", "?")
+        gpus = ", ".join((hw.get("gpu", {}) or {}).get("vendors", []) or []) or "Unknown"
+
         summary = (
-            f"<b>Hardware:</b> {hw['cpu']['model']} ({hw['cpu']['cores']} cores), "
-            f"{hw['memory']['total_gb']} GB RAM, GPU: {', '.join(hw['gpu']['vendors']) or 'Unknown'}<br/>"
+            f"<b>Hardware:</b> {cpu} ({cores} cores), "
+            f"{mem} GB RAM, GPU: {gpus}<br/>"
             f"<b>Desktop/WM:</b> {de} {'(Serpantinum Shell)' if serp else ''}<br/>"
             f"<b>Kernels:</b> {', '.join(kernels)} (default: {default_kernel})<br/>"
         )
@@ -620,50 +645,92 @@ class InstallPage(QWizardPage):
         self.setSubTitle("Writing configuration and launching Calamares...")
         layout = QVBoxLayout(self)
         self.info = QLabel("Preparing...")
+        self.info.setWordWrap(True)
         layout.addWidget(self.info)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         layout.addWidget(self.progress)
 
     def initializePage(self):
-        self.save_config_and_launch()
+        QTimer.singleShot(200, self.save_config_and_launch)
 
     def save_config_and_launch(self):
         w = self.wizard()
         config = {
-            "hardware": w.property("hardware"),
-            "desktop": w.property("desktop"),
-            "is_wm": w.property("is_wm"),
-            "serpantinum": w.property("serpantinum"),
-            "kernels": w.property("kernels"),
-            "default_kernel": w.property("default_kernel"),
+            "hardware": w.property("hardware") or {},
+            "desktop": w.property("desktop") or "kde-plasma",
+            "is_wm": bool(w.property("is_wm")),
+            "serpantinum": bool(w.property("serpantinum")),
+            "kernels": w.property("kernels") or ["linux"],
+            "default_kernel": w.property("default_kernel") or "linux",
             "nvidia_driver": w.property("nvidia_driver"),
-            "terminal": w.property("terminal"),
-            "cursor": w.property("cursor"),
-            "refresh_rate": w.property("refresh_rate"),
-            "shell": w.property("shell"),
-            "fastfetch_logo": w.property("fastfetch_logo"),
-            "firewall": w.property("firewall"),
-            "firewall_enabled": w.property("firewall_enabled"),
-            "packages": w.property("packages"),
+            "terminal": w.property("terminal") or "foot",
+            "cursor": w.property("cursor") or "Bibata-Modern-Ice",
+            "refresh_rate": w.property("refresh_rate") or "max",
+            "shell": w.property("shell") or "bash",
+            "fastfetch_logo": w.property("fastfetch_logo") or "arch",
+            "firewall": w.property("firewall") or "ufw",
+            "firewall_enabled": bool(w.property("firewall_enabled")) if w.property("firewall_enabled") is not None else True,
+            "packages": w.property("packages") or [],
         }
 
         # Save config
         config_path = "/tmp/greatyiso-config.json"
-        with open(config_path, "w") as f:
-            json.dump(config, f, indent=2)
+        try:
+            with open(config_path, "w") as f:
+                json.dump(config, f, indent=2)
+            os.chmod(config_path, 0o644)
+        except Exception as e:
+            self.info.setText(f"Failed to save config: {e}")
+            QMessageBox.critical(self, "Error", f"Failed to save {config_path}:\n{e}")
+            return
 
-        self.info.setText(f"Configuration saved to {config_path}. Launching Calamares...")
+        self.info.setText(f"Configuration saved to {config_path}.\nLaunching Calamares (disk partitioning, user, timezone, install)...")
         QApplication.processEvents()
 
-        # Launch Calamares
+        # Launch Calamares with preserved graphical environment
         try:
-            subprocess.Popen(["calamares"], start_new_session=True)
-            self.info.setText("Calamares launched! Complete installation there.")
-            self.progress.setRange(0, 1)
-            self.progress.setValue(1)
+            env = os.environ.copy()
+            # Ensure display vars are passed through when using sudo
+            cmd = ["sudo", "-E", "calamares"]
+            proc = subprocess.Popen(cmd, env=env, start_new_session=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+            # Give it a moment to start/fail
+            import time
+            time.sleep(2)
+            running = proc.poll() is None
+            calamares_seen = False
+            try:
+                r = subprocess.run(["pgrep", "-x", "calamares"], capture_output=True, text=True)
+                calamares_seen = r.returncode == 0
+            except Exception:
+                calamares_seen = running
+
+            if running or calamares_seen:
+                self.info.setText(
+                    "Calamares launched successfully.\n"
+                    "Complete installation in Calamares (language/timezone, keyboard, partitioning, user, summary)."
+                )
+                self.progress.setRange(0, 1)
+                self.progress.setValue(1)
+            else:
+                out = ""
+                err = ""
+                try:
+                    out, err = proc.communicate(timeout=1)
+                except Exception:
+                    pass
+                details = (err or out or "Calamares exited immediately.").strip()
+                self.info.setText("Calamares did not start.\n" + details[:2000])
+                self.progress.setRange(0, 1)
+                self.progress.setValue(0)
+                QMessageBox.critical(self, "Calamares failed to start",
+                                     f"Calamares did not start.\n\nCommand: {' '.join(cmd)}\n\n{details[:2000]}")
         except Exception as e:
             self.info.setText(f"Error launching Calamares: {e}")
+            self.progress.setRange(0, 1)
+            self.progress.setValue(0)
             QMessageBox.critical(self, "Error", f"Failed to launch Calamares:\n{e}")
 
 
@@ -678,7 +745,7 @@ class GreatyISOWizard(QWizard):
         self.setWizardStyle(QWizard.ModernStyle)
         self.setOption(QWizard.NoBackButtonOnStartPage, True)
         self.setOption(QWizard.NoCancelButton, False)
-        self.resize(800, 700)
+        self.resize(900, 680)
 
         # Add pages in order
         self.addPage(WelcomePage(self))
