@@ -266,27 +266,43 @@ class NvidiaPage(QWizardPage):
         layout = QVBoxLayout(self)
 
         self.has_nvidia = False
+        self.drivers = [
+            ("nvidia-dkms", "NVIDIA DKMS (Recommended)", "Auto-rebuilds on kernel updates", True),
+            ("nvidia-open-dkms", "NVIDIA Open DKMS", "Open module for RTX 2000+", False),
+            ("nvidia", "NVIDIA (Pre-built)", "Must match kernel version exactly", False),
+        ]
+
+        self.group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.drivers):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("driver_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            layout.addWidget(rb)
+
+        # Initially hide all driver options
+        for btn in self.group.buttons():
+            btn.hide()
+
+    def initializePage(self):
         hw = self.wizard().property("hardware")
+        lay = self.layout()
         if hw and hw.get("gpu", {}).get("has_nvidia"):
             self.has_nvidia = True
-            layout.addWidget(QLabel("<b>NVIDIA GPU detected!</b>"))
-
-            self.drivers = [
-                ("nvidia-dkms", "NVIDIA DKMS (Recommended)", "Auto-rebuilds on kernel updates", True),
-                ("nvidia-open-dkms", "NVIDIA Open DKMS", "Open module for RTX 2000+", False),
-                ("nvidia", "NVIDIA (Pre-built)", "Must match kernel version exactly", False),
-            ]
-
-            self.group = QButtonGroup(self)
-            for i, (id_, label, desc, default) in enumerate(self.drivers):
-                rb = QRadioButton(f"{label} — {desc}")
-                rb.setProperty("driver_id", id_)
-                if default:
-                    rb.setChecked(True)
-                self.group.addButton(rb, i)
-                layout.addWidget(rb)
+            # Show driver options
+            for btn in self.group.buttons():
+                btn.show()
+            # Insert label at top if not already present
+            if lay.count() == 3:  # only driver buttons visible
+                lay.insertWidget(0, QLabel("<b>NVIDIA GPU detected!</b>"))
         else:
-            layout.addWidget(QLabel("No NVIDIA GPU detected. This step will be skipped."))
+            self.has_nvidia = False
+            # Hide all driver options, show message
+            for btn in self.group.buttons():
+                btn.hide()
+            if lay.count() == 3:
+                lay.insertWidget(0, QLabel("No NVIDIA GPU detected. This step will be skipped."))
 
     def validatePage(self):
         if self.has_nvidia:

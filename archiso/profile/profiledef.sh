@@ -55,6 +55,11 @@ services=(
 # pacman.conf path
 pacman_conf="/etc/pacman.conf"
 
+# File permissions for specific files in the ISO
+file_permissions=(
+    ["/usr/local/bin/greatyiso-setup-wizard"]="0:0:755"
+)
+
 # Environment variables
 export ISO_NAME="${iso_name}"
 export ISO_LABEL="${iso_label}"
