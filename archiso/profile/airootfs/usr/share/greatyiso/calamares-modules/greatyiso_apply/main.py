@@ -68,6 +68,7 @@ def run():
     apply_packages(config)
     cleanup_live_configs()
     regenerate_initramfs()
+    install_bootloader()
 
     return None
 
@@ -410,3 +411,77 @@ def regenerate_initramfs():
         check_target_env_call(["mkinitcpio", "-P"])
     except Exception as e:
         libcalamares.utils.warning("mkinitcpio -P failed: {}".format(e))
+
+
+def _run_target(cmd):
+    """Run command in target and return (rc, stdout, stderr)."""
+    root = _target_root()
+    if not root:
+        return (1, "", "No rootMountPoint")
+    full = ["chroot", root] + cmd
+    proc = subprocess.run(full, capture_output=True, text=True)
+    return (proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip())
+
+
+def install_bootloader():
+    """Install GRUB for BIOS/UEFI and regenerate grub.cfg."""
+    root = _target_root()
+    if not root:
+        libcalamares.utils.warning("Skipping bootloader install: no rootMountPoint")
+        return
+
+    # Ensure grub config reflects latest kernel params/defaults
+    try:
+        # UEFI install when booted in UEFI mode
+        if os.path.exists("/sys/firmware/efi"):
+            os.makedirs(os.path.join(root, "boot/efi"), exist_ok=True)
+            rc, out, err = _run_target([
+                "grub-install", "--target=x86_64-efi",
+                "--efi-directory=/boot/efi",
+                "--bootloader-id=GreatyISO",
+                "--recheck"
+            ])
+            if rc != 0:
+                libcalamares.utils.warning("UEFI grub-install failed: {} {}".format(out, err))
+            else:
+                libcalamares.utils.debug("UEFI grub-install completed")
+        else:
+            # BIOS install: find parent disk of root source
+            rc, source, err = _run_target(["findmnt", "-n", "-o", "SOURCE", "/"])
+            if rc != 0 or not source:
+                libcalamares.utils.warning("Could not determine root source for BIOS grub-install: {} {}".format(source, err))
+                return
+            # resolve /dev/* path inside target context; lsblk PKNAME works on device name
+            dev = source
+            if dev.startswith("/dev/"):
+                dev_name = os.path.basename(dev)
+            else:
+                dev_name = dev
+            # Use lsblk in target? better host lsblk with /dev path from target may differ; try host first
+            parent = ""
+            try:
+                proc = subprocess.run(["lsblk", "-no", "PKNAME", source], capture_output=True, text=True)
+                if proc.returncode == 0:
+                    parent = (proc.stdout or "").strip().splitlines()[0].strip()
+            except Exception:
+                parent = ""
+            if not parent:
+                # Fallback: strip partition suffix (vda2->vda, sda2->sda, nvme0n1p2->nvme0n1)
+                import re
+                m = re.match(r"(.+?)(p?\d+)$", dev_name)
+                parent = m.group(1) if m else dev_name
+            disk = "/dev/" + parent
+            rc, out, err = _run_target(["grub-install", "--target=i386-pc", "--recheck", disk])
+            if rc != 0:
+                libcalamares.utils.warning("BIOS grub-install failed ({}): {} {}".format(disk, out, err))
+            else:
+                libcalamares.utils.debug("BIOS grub-install completed on {}".format(disk))
+
+        # Regenerate grub config in all cases
+        rc, out, err = _run_target(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+        if rc != 0:
+            libcalamares.utils.warning("grub-mkconfig failed: {} {}".format(out, err))
+        else:
+            libcalamares.utils.debug("grub-mkconfig completed")
+    except Exception as e:
+        libcalamares.utils.warning("Bootloader install failed: {}".format(e))
