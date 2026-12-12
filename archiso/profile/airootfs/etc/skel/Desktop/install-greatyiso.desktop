@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Install GreatyISO
-Exec=sudo -E calamares
+Exec=greatyiso-setup-wizard
 Icon=calamares
 Terminal=false
 Categories=System;

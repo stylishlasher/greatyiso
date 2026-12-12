@@ -1,50 +1,7 @@
-# GreatyISO Cursor Theme Selection Module Configuration
-
-name: "cursor"
-version: 1
-description: "Select and configure Bibata cursor theme"
-type: "viewmodule"
-dependencies:
-    - "terminal"
-priority: 80
-widget: "main.py"
-required: true
-
-# GreatyISO specific settings
-greatyiso:
-    cursor_theme: "bibata-cursor-theme"
-    variants:
-        - id: "Bibata-Modern-Ice"
-          name: "Bibata-Modern-Ice"
-          label: "Bibata Modern Ice"
-          description: "Modern style with cool blue tones"
-          preview: "modern-ice"
-          default: true
-        - id: "Bibata-Modern-Classic"
-          name: "Bibata-Modern-Classic"
-          label: "Bibata Modern Classic"
-          description: "Modern style with classic white tones"
-          preview: "modern-classic"
-        - id: "Bibata-Modern-Amber"
-          name: "Bibata-Modern-Amber"
-          label: "Bibata Modern Amber"
-          description: "Modern style with warm amber tones"
-          preview: "modern-amber"
-        - id: "Bibata-Original-Ice"
-          name: "Bibata-Original-Ice"
-          label: "Bibata Original Ice"
-          description: "Original style with cool blue tones"
-          preview: "original-ice"
-        - id: "Bibata-Original-Classic"
-          name: "Bibata-Original-Classic"
-          label: "Bibata Original Classic"
-          description: "Original style with classic white tones"
-          preview: "original-classic"
-        - id: "Bibata-Original-Amber"
-          name: "Bibata-Original-Amber"
-          label: "Bibata Original Amber"
-          description: "Original style with warm amber tones"
-          preview: "original-amber"
-
-    cursor_size: 24
-    apply_globally: true
+# SPDX-FileCopyrightText: no
+# SPDX-License-Identifier: CC0-1.0
+---
+type:       "job"
+name:       "cursor"
+interface:  "python"
+script:     "main.py"

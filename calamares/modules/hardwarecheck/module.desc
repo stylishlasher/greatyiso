@@ -1,13 +1,7 @@
-# GreatyISO Hardware Check Module Configuration
-
-name: "hardwarecheck"
-version: 1
-description: "Analyzes system hardware and provides recommendations for desktop environment selection"
-type: "viewmodule"
-dependencies:
-    - "welcome"
-    - "locale"
-    - "keyboard"
-priority: 10
-widget: "main.py"
-required: true
+# SPDX-FileCopyrightText: no
+# SPDX-License-Identifier: CC0-1.0
+---
+type:       "job"
+name:       "hardwarecheck"
+interface:  "python"
+script:     "main.py"

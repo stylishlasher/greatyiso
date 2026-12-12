@@ -56,8 +56,6 @@ Presentation
                            "• XFCE<br/>" +
                            "• Hyprland, Niri, Sway, Mangowm, Umbriel (Wayland compositors)<br/>" +
                            "All with Serpantinum Shell for a unified experience.")
-        font.pointSize: 14
-        color: "#cdd6f4"
     }
 
     Slide {
@@ -67,8 +65,6 @@ Presentation
                            "• Full disk encryption (LUKS2)<br/>" +
                            "• NVIDIA driver auto-detection (DKMS)<br/>" +
                            "• Calamares installer with custom modules")
-        font.pointSize: 14
-        color: "#cdd6f4"
     }
 
     Slide {
@@ -77,8 +73,6 @@ Presentation
                            "• Audio management (PipeWire/WirePlumber)<br/>" +
                            "• System monitoring and quick settings<br/>" +
                            "• Works across all supported Wayland compositors")
-        font.pointSize: 14
-        color: "#cdd6f4"
     }
 
     function onActivate() {

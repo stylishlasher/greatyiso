@@ -1,20 +1,7 @@
-# GreatyISO Install Module Configuration
-
-name: "install"
-version: 1
-description: "Installation process"
-type: "job"
-dependencies:
-    - "summary"
-priority: 150
-widget: "main.py"
-required: true
-
-# GreatyISO specific settings
-greatyiso:
-    # Run custom scripts after installation
-    post_install_scripts:
-        - "serpantinum-greatyiso-install"
-        - "configure-mkinitcpio"
-        - "configure-grub"
-        - "enable-services"
+# SPDX-FileCopyrightText: no
+# SPDX-License-Identifier: CC0-1.0
+---
+type:       "job"
+name:       "install"
+interface:  "python"
+script:     "main.py"

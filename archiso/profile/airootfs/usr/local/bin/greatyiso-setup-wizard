@@ -1,0 +1,696 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+GreatyISO Setup Wizard
+Unified PySide6 wizard combining all custom Calamares modules:
+hardwarecheck, desktop, kernel, nvidia, terminal, cursor, monitor, shell, firewall, packages
+"""
+import sys
+import json
+import subprocess
+import os
+from pathlib import Path
+from typing import Dict, List, Optional, Any
+
+from PySide6.QtWidgets import (
+    QApplication, QWizard, QWizardPage, QVBoxLayout, QHBoxLayout,
+    QLabel, QProgressBar, QGroupBox, QGridLayout, QScrollArea,
+    QFrame, QTabWidget, QWidget, QComboBox, QCheckBox, QSpinBox,
+    QRadioButton, QButtonGroup, QListWidget, QListWidgetItem,
+    QPushButton, QMessageBox, QSizePolicy
+)
+from PySide6.QtCore import Qt, QTimer, QThread, Signal, QObject, QSize
+from PySide6.QtGui import QFont, QPixmap, QColor, QPalette, QIcon
+
+# ──────────────────────────────────────────────────────────────
+# Hardware Detection (from hardwarecheck module)
+# ──────────────────────────────────────────────────────────────
+
+class HardwareDetector(QThread):
+    finished = Signal(dict)
+
+    def run(self):
+        hw = {}
+        hw["cpu"] = self.get_cpu_info()
+        hw["memory"] = self.get_memory_info()
+        hw["gpu"] = self.get_gpu_info()
+        hw["disk"] = self.get_disk_info()
+        self.finished.emit(hw)
+
+    def get_cpu_info(self) -> Dict:
+        try:
+            with open("/proc/cpuinfo") as f:
+                cpuinfo = f.read()
+            lines = cpuinfo.strip().split("\n")
+            model_name = ""
+            cores = 0
+            for line in lines:
+                if line.startswith("model name") and not model_name:
+                    model_name = line.split(":")[1].strip()
+                if line.startswith("processor"):
+                    cores += 1
+            return {
+                "model": model_name or "Unknown",
+                "cores": cores,
+                "score": min(cores * 10, 100)
+            }
+        except Exception:
+            return {"model": "Unknown", "cores": 1, "score": 10}
+
+    def get_memory_info(self) -> Dict:
+        try:
+            with open("/proc/meminfo") as f:
+                meminfo = f.read()
+            total_kb = 0
+            for line in meminfo.split("\n"):
+                if line.startswith("MemTotal:"):
+                    total_kb = int(line.split()[1])
+                    break
+            total_gb = round(total_kb / 1024 / 1024, 1)
+            return {
+                "total_gb": total_gb,
+                "score": min(int(total_gb * 10), 100)
+            }
+        except Exception:
+            return {"total_gb": 4, "score": 40}
+
+    def get_gpu_info(self) -> Dict:
+        gpu_info = {"vendors": [], "score": 30, "has_nvidia": False}
+        try:
+            # Check lspci
+            result = subprocess.run(["lspci", "-nn"], capture_output=True, text=True)
+            for line in result.stdout.split("\n"):
+                if "VGA" in line or "3D" in line:
+                    line_lower = line.lower()
+                    if "nvidia" in line_lower:
+                        gpu_info["vendors"].append("NVIDIA")
+                        gpu_info["has_nvidia"] = True
+                        gpu_info["score"] = 80
+                    elif "amd" in line_lower or "ati" in line_lower:
+                        gpu_info["vendors"].append("AMD")
+                        gpu_info["score"] = max(gpu_info["score"], 60)
+                    elif "intel" in line_lower:
+                        gpu_info["vendors"].append("Intel")
+                        gpu_info["score"] = max(gpu_info["score"], 40)
+        except Exception:
+            pass
+        return gpu_info
+
+    def get_disk_info(self) -> List[Dict]:
+        disks = []
+        try:
+            result = subprocess.run(["lsblk", "-J", "-o", "NAME,SIZE,TYPE,MOUNTPOINT"], capture_output=True, text=True)
+            data = json.loads(result.stdout)
+            for dev in data.get("blockdevices", []):
+                if dev.get("type") == "disk":
+                    disks.append({
+                        "name": dev["name"],
+                        "size": dev.get("size", "0"),
+                        "size_gb": self.parse_size_to_gb(dev.get("size", "0"))
+                    })
+        except Exception:
+            pass
+        return disks
+
+    def parse_size_to_gb(self, size_str: str) -> float:
+        try:
+            if size_str.endswith("G"):
+                return float(size_str[:-1])
+            elif size_str.endswith("T"):
+                return float(size_str[:-1]) * 1024
+            elif size_str.endswith("M"):
+                return float(size_str[:-1]) / 1024
+            else:
+                return float(size_str) / (1024**3)
+        except Exception:
+            return 0.0
+
+
+# ──────────────────────────────────────────────────────────────
+# Wizard Pages
+# ──────────────────────────────────────────────────────────────
+
+class WelcomePage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Welcome to GreatyISO Installer")
+        self.setSubTitle("This wizard will guide you through configuring your GreatyISO installation.")
+        layout = QVBoxLayout(self)
+        label = QLabel(
+            "GreatyISO is an Arch-based Linux distribution with:\n"
+            "• Multiple desktop environments (KDE Plasma, XFCE, Hyprland, Niri, Sway, Mangowm, Umbriel)\n"
+            "• Serpantinum Shell for unified Wayland experience\n"
+            "• Multiple kernel options (Linux, Linux-CachyOS, Linux-LTS, Linux-Zen)\n"
+            "• Btrfs with snapshots, full disk encryption\n\n"
+            "Click Next to begin configuration."
+        )
+        label.setWordWrap(True)
+        layout.addWidget(label)
+
+
+class HardwareCheckPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Hardware Analysis")
+        self.setSubTitle("Analyzing your system hardware for optimal configuration...")
+        layout = QVBoxLayout(self)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        layout.addWidget(self.progress)
+        self.info_label = QLabel("Detecting CPU, RAM, GPU, and disks...")
+        layout.addWidget(self.info_label)
+        self.details = QLabel()
+        self.details.setWordWrap(True)
+        layout.addWidget(self.details)
+        self.detector = None
+
+    def initializePage(self):
+        self.detector = HardwareDetector()
+        self.detector.finished.connect(self.on_detected)
+        self.detector.start()
+
+    def on_detected(self, hw):
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100)
+        self.info_label.setText("Hardware detection complete!")
+        cpu = hw["cpu"]
+        mem = hw["memory"]
+        gpu = hw["gpu"]
+        self.details.setText(
+            f"<b>CPU:</b> {cpu['model']} ({cpu['cores']} cores)<br/>"
+            f"<b>RAM:</b> {mem['total_gb']} GB<br/>"
+            f"<b>GPU:</b> {', '.join(gpu['vendors']) if gpu['vendors'] else 'Unknown'}<br/>"
+            f"<b>Disks:</b> {len(hw['disk'])} detected"
+        )
+        self.wizard().setProperty("hardware", hw)
+
+
+class DesktopPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Desktop Environment / Window Manager")
+        self.setSubTitle("Select your preferred desktop environment or Wayland compositor")
+        layout = QVBoxLayout(self)
+
+        self.environments = [
+            ("kde-plasma", "KDE Plasma (Default)", "Feature-rich, customizable DE with modern look", True, False),
+            ("xfce", "XFCE", "Lightweight, fast, stable traditional DE", False, False),
+            ("hyprland", "Hyprland", "Dynamic tiling Wayland compositor with animations", False, True),
+            ("niri", "Niri", "Scrollable-tiling Wayland compositor", False, True),
+            ("sway", "Sway", "i3-compatible tiling Wayland compositor", False, True),
+            ("mangowm", "Mangowm", "Minimalist tiling Wayland compositor in Rust", False, True),
+            ("umbriel", "Umbriel", "Lightweight dynamic tiling Wayland compositor", False, True),
+        ]
+
+        self.group = QButtonGroup(self)
+        self.radios = []
+        for i, (id_, label, desc, default, is_wm) in enumerate(self.environments):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("de_id", id_)
+            rb.setProperty("is_wm", is_wm)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            self.radios.append(rb)
+            layout.addWidget(rb)
+
+    def validatePage(self):
+        selected_id = self.group.checkedId()
+        if selected_id >= 0:
+            de_id = self.radios[selected_id].property("de_id")
+            is_wm = self.radios[selected_id].property("is_wm")
+            self.wizard().setProperty("desktop", de_id)
+            self.wizard().setProperty("is_wm", is_wm)
+            self.wizard().setProperty("serpantinum", is_wm)
+        return True
+
+
+class KernelPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Kernel Selection")
+        self.setSubTitle("Choose which Linux kernels to install")
+        layout = QVBoxLayout(self)
+
+        self.kernels = [
+            ("linux", "Linux (Stable)", "Latest stable kernel from Arch repositories", True),
+            ("linux-cachyos", "Linux CachyOS", "Optimized kernel with BORE scheduler", True),
+            ("linux-lts", "Linux LTS", "Long-term support for maximum stability", False),
+            ("linux-zen", "Linux Zen", "Optimized for desktop responsiveness", False),
+        ]
+
+        self.checks = []
+        for id_, label, desc, default in self.kernels:
+            cb = QCheckBox(f"{label} — {desc}")
+            cb.setProperty("kernel_id", id_)
+            cb.setChecked(default)
+            self.checks.append(cb)
+            layout.addWidget(cb)
+
+    def validatePage(self):
+        selected = [cb.property("kernel_id") for cb in self.checks if cb.isChecked()]
+        if not selected:
+            QMessageBox.warning(self, "Warning", "Please select at least one kernel")
+            return False
+        self.wizard().setProperty("kernels", selected)
+        # Default first kernel
+        self.wizard().setProperty("default_kernel", selected[0] if selected else "linux")
+        return True
+
+
+class NvidiaPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("NVIDIA Drivers")
+        self.setSubTitle("Configure NVIDIA GPU drivers (only shown if NVIDIA GPU detected)")
+        layout = QVBoxLayout(self)
+
+        self.has_nvidia = False
+        hw = self.wizard().property("hardware")
+        if hw and hw.get("gpu", {}).get("has_nvidia"):
+            self.has_nvidia = True
+            layout.addWidget(QLabel("<b>NVIDIA GPU detected!</b>"))
+
+            self.drivers = [
+                ("nvidia-dkms", "NVIDIA DKMS (Recommended)", "Auto-rebuilds on kernel updates", True),
+                ("nvidia-open-dkms", "NVIDIA Open DKMS", "Open module for RTX 2000+", False),
+                ("nvidia", "NVIDIA (Pre-built)", "Must match kernel version exactly", False),
+            ]
+
+            self.group = QButtonGroup(self)
+            for i, (id_, label, desc, default) in enumerate(self.drivers):
+                rb = QRadioButton(f"{label} — {desc}")
+                rb.setProperty("driver_id", id_)
+                if default:
+                    rb.setChecked(True)
+                self.group.addButton(rb, i)
+                layout.addWidget(rb)
+        else:
+            layout.addWidget(QLabel("No NVIDIA GPU detected. This step will be skipped."))
+
+    def validatePage(self):
+        if self.has_nvidia:
+            driver_id = self.group.checkedId()
+            if driver_id >= 0:
+                driver = self.group.button(driver_id).property("driver_id")
+                self.wizard().setProperty("nvidia_driver", driver)
+        else:
+            self.wizard().setProperty("nvidia_driver", None)
+        return True
+
+
+class TerminalPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Terminal Emulator")
+        self.setSubTitle("Select your default terminal emulator")
+        layout = QVBoxLayout(self)
+
+        self.terminals = [
+            ("foot", "foot", "Fast, lightweight, modern Wayland-native terminal", True),
+            ("kitty", "kitty", "GPU-accelerated, feature-rich with ligatures", False),
+            ("ghostty", "ghostty", "Fast, native, cross-platform GPU terminal", False),
+            ("alacritty", "alacritty", "GPU-accelerated with simple config", False),
+        ]
+
+        self.group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.terminals):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("term_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            layout.addWidget(rb)
+
+    def validatePage(self):
+        term_id = self.group.checkedId()
+        if term_id >= 0:
+            term = self.group.button(term_id).property("term_id")
+            self.wizard().setProperty("terminal", term)
+        return True
+
+
+class CursorPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Cursor Theme")
+        self.setSubTitle("Select Bibata cursor theme variant")
+        layout = QVBoxLayout(self)
+
+        self.cursors = [
+            ("Bibata-Modern-Ice", "Bibata Modern Ice", "Modern style with cool blue tones", True),
+            ("Bibata-Modern-Classic", "Bibata Modern Classic", "Modern style with classic white", False),
+            ("Bibata-Modern-Amber", "Bibata Modern Amber", "Modern style with warm amber", False),
+            ("Bibata-Original-Ice", "Bibata Original Ice", "Original style with cool blue", False),
+            ("Bibata-Original-Classic", "Bibata Original Classic", "Original style with classic white", False),
+            ("Bibata-Original-Amber", "Bibata Original Amber", "Original style with warm amber", False),
+        ]
+
+        self.group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.cursors):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("cursor_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            layout.addWidget(rb)
+
+    def validatePage(self):
+        cursor_id = self.group.checkedId()
+        if cursor_id >= 0:
+            cursor = self.group.button(cursor_id).property("cursor_id")
+            self.wizard().setProperty("cursor", cursor)
+        return True
+
+
+class MonitorPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Monitor Refresh Rate")
+        self.setSubTitle("Configure monitor refresh rate for your DE/WM")
+        layout = QVBoxLayout(self)
+
+        self.modes = [
+            ("max", "Maximum Available (Auto-detect)", "Auto-detect highest supported rate", True),
+            ("60", "60 Hz", "Standard 60 Hz", False),
+            ("75", "75 Hz", "75 Hz", False),
+            ("120", "120 Hz", "High refresh 120 Hz", False),
+            ("144", "144 Hz", "High refresh 144 Hz", False),
+            ("165", "165 Hz", "High refresh 165 Hz", False),
+            ("240", "240 Hz", "High refresh 240 Hz", False),
+        ]
+
+        self.group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.modes):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("rate_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            layout.addWidget(rb)
+
+    def validatePage(self):
+        rate_id = self.group.checkedId()
+        if rate_id >= 0:
+            rate = self.group.button(rate_id).property("rate_id")
+            self.wizard().setProperty("refresh_rate", rate)
+        return True
+
+
+class ShellPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Shell & Fastfetch Logo")
+        self.setSubTitle("Configure default shell and Fastfetch logo")
+        layout = QVBoxLayout(self)
+
+        # Shell
+        layout.addWidget(QLabel("<b>Default Shell:</b>"))
+        self.shells = [
+            ("bash", "Bash", "Classic POSIX shell with modern plugins (Starship)", True),
+            ("fish", "Fish", "User-friendly with autosuggestions (Tide)", False),
+            ("zsh", "Zsh", "Powerful with extensive plugins (Powerlevel10k)", False),
+        ]
+        self.shell_group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.shells):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("shell_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.shell_group.addButton(rb, i)
+            layout.addWidget(rb)
+
+        # Fastfetch Logo
+        layout.addWidget(QLabel("<b>Fastfetch Logo:</b>"))
+        self.logos = [
+            ("arch", "Arch Linux", "Official Arch Linux logo", True),
+            ("cachyos", "CachyOS", "CachyOS logo (performance-focused)", False),
+            ("endeavouros", "EndeavourOS", "EndeavourOS logo", False),
+        ]
+        self.logo_group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.logos):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("logo_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.logo_group.addButton(rb, i)
+            layout.addWidget(rb)
+
+    def validatePage(self):
+        shell_id = self.shell_group.checkedId()
+        if shell_id >= 0:
+            shell = self.shell_group.button(shell_id).property("shell_id")
+            self.wizard().setProperty("shell", shell)
+
+        logo_id = self.logo_group.checkedId()
+        if logo_id >= 0:
+            logo = self.logo_group.button(logo_id).property("logo_id")
+            self.wizard().setProperty("fastfetch_logo", logo)
+        return True
+
+
+class FirewallPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Firewall")
+        self.setSubTitle("Select and configure firewall")
+        layout = QVBoxLayout(self)
+
+        self.firewalls = [
+            ("ufw", "UFW (Uncomplicated Firewall)", "Simple iptables/nftables frontend", True),
+            ("firewalld", "firewalld", "Dynamic firewall with zones and D-Bus", False),
+        ]
+
+        self.group = QButtonGroup(self)
+        for i, (id_, label, desc, default) in enumerate(self.firewalls):
+            rb = QRadioButton(f"{label} — {desc}")
+            rb.setProperty("fw_id", id_)
+            if default:
+                rb.setChecked(True)
+            self.group.addButton(rb, i)
+            layout.addWidget(rb)
+
+        self.enable_check = QCheckBox("Enable firewall by default")
+        self.enable_check.setChecked(True)
+        layout.addWidget(self.enable_check)
+
+    def validatePage(self):
+        fw_id = self.group.checkedId()
+        if fw_id >= 0:
+            fw = self.group.button(fw_id).property("fw_id")
+            self.wizard().setProperty("firewall", fw)
+            self.wizard().setProperty("firewall_enabled", self.enable_check.isChecked())
+        return True
+
+
+class PackagesPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Additional Software")
+        self.setSubTitle("Select additional packages to install")
+        layout = QVBoxLayout(self)
+
+        self.categories = {
+            "communication": [
+                ("telegram-desktop", "Telegram Desktop", True),
+                ("vesktop", "Vesktop (Discord)", True),
+            ],
+            "browsers": [
+                ("firefox", "Firefox", True),
+                ("librewolf-bin", "LibreWolf", True),
+            ],
+            "media": [
+                ("spotify", "Spotify", True),
+            ],
+            "development": [
+                ("neovim", "Neovim + LazyVim", True),
+                ("git", "Git", True),
+            ],
+            "utilities": [
+                ("htop", "htop", True),
+                ("btop", "btop++", True),
+                ("fastfetch", "Fastfetch", True),
+                ("eza", "eza (modern ls)", True),
+                ("bat", "bat (modern cat)", True),
+                ("fd", "fd (modern find)", True),
+                ("ripgrep", "ripgrep", True),
+                ("zoxide", "zoxide (smart cd)", True),
+                ("fzf", "fzf (fuzzy finder)", True),
+            ],
+        }
+
+        self.checks = {}
+        for cat, pkgs in self.categories.items():
+            group = QGroupBox(cat.capitalize())
+            g_layout = QVBoxLayout(group)
+            for pkg_id, label, default in pkgs:
+                cb = QCheckBox(label)
+                cb.setChecked(default)
+                cb.setProperty("pkg_id", pkg_id)
+                self.checks[pkg_id] = cb
+                g_layout.addWidget(cb)
+            layout.addWidget(group)
+
+    def validatePage(self):
+        selected = [pkg for pkg, cb in self.checks.items() if cb.isChecked()]
+        # Always add AUR helpers
+        selected.extend(["yay", "paru"])
+        self.wizard().setProperty("packages", selected)
+        return True
+
+
+class SummaryPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Installation Summary")
+        self.setSubTitle("Review your choices before starting installation")
+        layout = QVBoxLayout(self)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll_content = QWidget()
+        self.scroll_layout = QVBoxLayout(self.scroll_content)
+        self.scroll.setWidget(self.scroll_content)
+        layout.addWidget(self.scroll)
+
+    def initializePage(self):
+        # Clear previous
+        for i in reversed(range(self.scroll_layout.count())):
+            self.scroll_layout.itemAt(i).widget().setParent(None)
+
+        w = self.wizard()
+        hw = w.property("hardware")
+        de = w.property("desktop")
+        kernels = w.property("kernels")
+        default_kernel = w.property("default_kernel")
+        nvidia = w.property("nvidia_driver")
+        terminal = w.property("terminal")
+        cursor = w.property("cursor")
+        refresh = w.property("refresh_rate")
+        shell = w.property("shell")
+        logo = w.property("fastfetch_logo")
+        fw = w.property("firewall")
+        fw_en = w.property("firewall_enabled")
+        pkgs = w.property("packages")
+        serp = w.property("serpantinum")
+
+        summary = (
+            f"<b>Hardware:</b> {hw['cpu']['model']} ({hw['cpu']['cores']} cores), "
+            f"{hw['memory']['total_gb']} GB RAM, GPU: {', '.join(hw['gpu']['vendors']) or 'Unknown'}<br/>"
+            f"<b>Desktop/WM:</b> {de} {'(Serpantinum Shell)' if serp else ''}<br/>"
+            f"<b>Kernels:</b> {', '.join(kernels)} (default: {default_kernel})<br/>"
+        )
+        if nvidia:
+            summary += f"<b>NVIDIA Driver:</b> {nvidia}<br/>"
+        summary += (
+            f"<b>Terminal:</b> {terminal}<br/>"
+            f"<b>Cursor:</b> {cursor}<br/>"
+            f"<b>Refresh Rate:</b> {refresh}<br/>"
+            f"<b>Shell:</b> {shell}, <b>Fastfetch Logo:</b> {logo}<br/>"
+            f"<b>Firewall:</b> {fw} ({'enabled' if fw_en else 'disabled'})<br/>"
+            f"<b>Packages:</b> {len(pkgs)} selected<br/>"
+        )
+
+        label = QLabel(summary)
+        label.setWordWrap(True)
+        label.setTextFormat(Qt.RichText)
+        self.scroll_layout.addWidget(label)
+
+
+class InstallPage(QWizardPage):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle("Installing GreatyISO")
+        self.setSubTitle("Writing configuration and launching Calamares...")
+        layout = QVBoxLayout(self)
+        self.info = QLabel("Preparing...")
+        layout.addWidget(self.info)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        layout.addWidget(self.progress)
+
+    def initializePage(self):
+        self.save_config_and_launch()
+
+    def save_config_and_launch(self):
+        w = self.wizard()
+        config = {
+            "hardware": w.property("hardware"),
+            "desktop": w.property("desktop"),
+            "is_wm": w.property("is_wm"),
+            "serpantinum": w.property("serpantinum"),
+            "kernels": w.property("kernels"),
+            "default_kernel": w.property("default_kernel"),
+            "nvidia_driver": w.property("nvidia_driver"),
+            "terminal": w.property("terminal"),
+            "cursor": w.property("cursor"),
+            "refresh_rate": w.property("refresh_rate"),
+            "shell": w.property("shell"),
+            "fastfetch_logo": w.property("fastfetch_logo"),
+            "firewall": w.property("firewall"),
+            "firewall_enabled": w.property("firewall_enabled"),
+            "packages": w.property("packages"),
+        }
+
+        # Save config
+        config_path = "/tmp/greatyiso-config.json"
+        with open(config_path, "w") as f:
+            json.dump(config, f, indent=2)
+
+        self.info.setText(f"Configuration saved to {config_path}. Launching Calamares...")
+        QApplication.processEvents()
+
+        # Launch Calamares
+        try:
+            subprocess.Popen(["calamares"], start_new_session=True)
+            self.info.setText("Calamares launched! Complete installation there.")
+            self.progress.setRange(0, 1)
+            self.progress.setValue(1)
+        except Exception as e:
+            self.info.setText(f"Error launching Calamares: {e}")
+            QMessageBox.critical(self, "Error", f"Failed to launch Calamares:\n{e}")
+
+
+# ──────────────────────────────────────────────────────────────
+# Main Wizard
+# ──────────────────────────────────────────────────────────────
+
+class GreatyISOWizard(QWizard):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("GreatyISO Installer - Setup Wizard")
+        self.setWizardStyle(QWizard.ModernStyle)
+        self.setOption(QWizard.NoBackButtonOnStartPage, True)
+        self.setOption(QWizard.NoCancelButton, False)
+        self.resize(800, 700)
+
+        # Add pages in order
+        self.addPage(WelcomePage(self))
+        self.addPage(HardwareCheckPage(self))
+        self.addPage(DesktopPage(self))
+        self.addPage(KernelPage(self))
+        self.addPage(NvidiaPage(self))
+        self.addPage(TerminalPage(self))
+        self.addPage(CursorPage(self))
+        self.addPage(MonitorPage(self))
+        self.addPage(ShellPage(self))
+        self.addPage(FirewallPage(self))
+        self.addPage(PackagesPage(self))
+        self.addPage(SummaryPage(self))
+        self.addPage(InstallPage(self))
+
+        # Set initial properties
+        self.setProperty("hardware", {})
+        self.setProperty("serpantinum", False)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("greatyiso-setup-wizard")
+    wizard = GreatyISOWizard()
+    wizard.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

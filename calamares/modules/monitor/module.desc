@@ -1,51 +1,7 @@
-# GreatyISO Monitor Refresh Rate Module Configuration
-
-name: "monitor"
-version: 1
-description: "Configure monitor refresh rate for selected DE/WM"
-type: "viewmodule"
-dependencies:
-    - "cursor"
-priority: 90
-widget: "main.py"
-required: true
-
-# GreatyISO specific settings
-greatyiso:
-    auto_detect: true
-    modes:
-        - id: "max"
-          name: "Maximum Available"
-          label: "Maximum Available (Auto-detect)"
-          description: "Automatically detect and use the highest supported refresh rate"
-          default: true
-        - id: "60"
-          name: "60 Hz"
-          label: "60 Hz"
-          description: "Standard 60 Hz refresh rate"
-        - id: "75"
-          name: "75 Hz"
-          label: "75 Hz"
-          description: "75 Hz refresh rate"
-        - id: "120"
-          name: "120 Hz"
-          label: "120 Hz"
-          description: "High refresh rate 120 Hz"
-        - id: "144"
-          name: "144 Hz"
-          label: "144 Hz"
-          description: "High refresh rate 144 Hz"
-        - id: "165"
-          name: "165 Hz"
-          label: "165 Hz"
-          description: "High refresh rate 165 Hz"
-        - id: "240"
-          name: "240 Hz"
-          label: "240 Hz"
-          description: "High refresh rate 240 Hz"
-        - id: "custom"
-          name: "Custom"
-          label: "Custom Refresh Rate"
-          description: "Specify a custom refresh rate"
-
-    apply_to: ["hyprland", "niri", "mangowm", "umbriel", "kde-plasma", "xfce"]
+# SPDX-FileCopyrightText: no
+# SPDX-License-Identifier: CC0-1.0
+---
+type:       "job"
+name:       "monitor"
+interface:  "python"
+script:     "main.py"
